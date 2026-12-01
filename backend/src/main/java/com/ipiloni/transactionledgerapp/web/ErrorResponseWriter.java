@@ -61,6 +61,9 @@ public class ErrorResponseWriter {
         log(code, request, cause);
         response.setStatus(code.status().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        // Responses written here may bypass Spring Security's header writer (filters that run before it).
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
         String retryAfter = retryAfter(code);
         if (retryAfter != null) {
             response.setHeader(HttpHeaders.RETRY_AFTER, retryAfter);

@@ -4,6 +4,7 @@ import com.ipiloni.transactionledgerapp.controller.TransactionApi;
 import com.ipiloni.transactionledgerapp.security.ErrorResponseAuthenticationHandlers;
 import com.ipiloni.transactionledgerapp.web.ErrorResponseWriter;
 import com.ipiloni.transactionledgerapp.web.ClientRateLimiter;
+import com.ipiloni.transactionledgerapp.web.ErrorResponseCorsProcessor;
 import com.ipiloni.transactionledgerapp.web.RequestIdFilter;
 import com.ipiloni.transactionledgerapp.web.UserRateLimitFilter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
@@ -34,9 +35,15 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.HeaderWriterFilter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -55,6 +62,7 @@ import java.util.regex.Pattern;
 public class SecurityConfig {
 
     static final int MIN_SECRET_BYTES = 32;
+    static final String API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(30);
     private static final Pattern UUID_SHAPE =
             Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
@@ -62,10 +70,21 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ErrorResponseAuthenticationHandlers errorHandlers,
                                             ErrorResponseWriter errorWriter, ClientRateLimiter rateLimiter,
+                                            CorsConfigurationSource corsConfigurationSource,
                                             AppProperties properties) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable) // no cookies or sessions: tokens travel in a header
-                .cors(cors -> { })
+                // CORS is handled by our own CorsFilter (below) so rejections use the uniform error body.
+                .cors(AbstractHttpConfigurer::disable)
+                .addFilterAfter(corsFilter(corsConfigurationSource, errorWriter), HeaderWriterFilter.class)
+                .headers(headers -> headers
+                        // Defaults kept: X-Content-Type-Options nosniff, Cache-Control no-store,
+                        // X-Frame-Options DENY and HSTS (only sent over HTTPS).
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                        // The JSON API never serves active content; Swagger UI (outside /api) keeps working.
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                PathPatternRequestMatcher.withDefaults().matcher("/api/**"),
+                                new StaticHeadersWriter("Content-Security-Policy", API_CONTENT_SECURITY_POLICY))))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
@@ -134,6 +153,13 @@ public class SecurityConfig {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         return new ProviderManager(provider);
+    }
+
+    /** Not a bean on purpose: as a bean, Spring Boot would also register it as a servlet filter. */
+    private static CorsFilter corsFilter(CorsConfigurationSource source, ErrorResponseWriter errorWriter) {
+        CorsFilter filter = new CorsFilter(source);
+        filter.setCorsProcessor(new ErrorResponseCorsProcessor(errorWriter));
+        return filter;
     }
 
     @Bean

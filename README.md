@@ -56,7 +56,7 @@ The schema is created from `backend/src/main/resources/schema.sql` on startup. T
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite (340 tests) measures about 98.7% line and 94% branch coverage.
+- `check` fails below **90% line / 85% branch** coverage. The current suite (361 tests) measures about 98.7% line and 94% branch coverage.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
@@ -64,6 +64,8 @@ The schema is created from `backend/src/main/resources/schema.sql` on startup. T
 | Unit (JUnit 5 + Mockito) | services, ownership assignment, idempotency branches, precision policy, JWT issue/validation, validators, error mapping, circuit breaker, rate limiter, request filters |
 | Database | schema, every constraint (PK, FK, unique, check), index definitions, the composite index used by the history query plan (`EXPLAIN`), numeric round-trips, rollback |
 | API (MockMvc) | every edge case for amount, currency, IBAN, description, direction, pagination, dates and auth; status codes and the uniform error body |
+| Rate limiting (own context, tiny budgets) | per-IP login limit even with the right password, forged tokens cut per IP before verification, one token over many IPs cut per user, other clients unaffected |
+| CORS and headers | allowed vs unknown origin (preflight and actual request), disallowed methods and headers, exposed headers, security headers on success and on every kind of error, HSTS only over HTTPS, Swagger UI unaffected by the API CSP |
 | Security | BOLA in both directions, smuggled owner fields and query parameters, foreign ids, a token matrix (missing, expired, wrong key, tampered, `alg: none`, wrong issuer, non-UUID subject), no sessions, interleaved users |
 | Concurrency | simultaneous registrations with one email, parallel writes by different users, parallel retries with one idempotency key |
 
@@ -144,6 +146,7 @@ Clients should branch on `code`. Messages are fixed or built from our own constr
 | `UNAUTHORIZED` | 401 | Missing, invalid or expired token |
 | `INVALID_CREDENTIALS` | 401 | Wrong email or password |
 | `FORBIDDEN` | 403 | Authenticated but not allowed |
+| `CORS_ORIGIN_NOT_ALLOWED` | 403 | Browser request from an origin, method or header outside the CORS policy |
 | `TRANSACTION_NOT_FOUND` / `RESOURCE_NOT_FOUND` | 404 | Unknown or foreign transaction / unknown path |
 | `METHOD_NOT_ALLOWED` | 405 | |
 | `NOT_ACCEPTABLE` | 406 | Client does not accept JSON |
@@ -196,7 +199,13 @@ Design decisions:
   - All queries use bound parameters.
   - Jackson rejects numbers sent as strings, enum ordinals, trailing tokens, deep nesting and oversized values.
 - **Transport and session:**
-  - No HTTP sessions or cookies, so CSRF protection is off. CORS only allows the configured origins.
+  - No HTTP sessions or cookies, so CSRF protection is off.
+  - CORS allows only `CORS_ALLOWED_ORIGINS`, the methods `GET`/`POST`/`OPTIONS` and the headers `Authorization`, `Content-Type`, `Idempotency-Key` and `X-Request-Id`. There are no credentials (cookies), and preflights are cached for 1 h. It exposes `Location`, `Retry-After`, `Idempotent-Replayed` and `X-Request-Id` to the frontend. Anything else gets `403 CORS_ORIGIN_NOT_ALLOWED` in the uniform error format.
+  - Security headers on API responses:
+    - `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
+    - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (API paths only, so Swagger UI still works);
+    - `Strict-Transport-Security` over HTTPS. Behind a TLS-terminating proxy, enable `server.forward-headers-strategy` so requests are seen as secure.
+  - Errors written before Spring Security runs (rate limits, oversized bodies, load shedding) set `nosniff` and `no-store` themselves.
   - Swagger, the API spec and `/actuator/health` are the only public endpoints besides auth.
 - **Logging:**
   - One line per failure: code, status, method, path and exception class. Never bodies, tokens, passwords, emails or IBANs.
@@ -210,7 +219,7 @@ Design decisions:
 |---|---|
 | `amount` | Required and `> 0`. At most 15 integer digits. **Decimals may not exceed the currency's minor units** (EUR 2, JPY 0, KWD 3, CLF 4). Amounts are never rounded or truncated. Scientific notation (`1E+3`) is accepted. Storage is `NUMERIC(19,4)`, and responses use the currency's scale (`1250.50`). |
 | `currency` | Trimmed and upper-cased, then checked against an **allowlist of active ISO 4217 currencies** (`IsoCurrencyValidator.SUPPORTED`). The JVM still knows withdrawn currencies (`DEM`, `FRF`, `ITL`…) and units without minor units (`XAU`, `XDR`), so its own list is not a safe whitelist. Adding a currency is a product decision, reviewed like code. |
-| `counterpartyIban` | All whitespace removed, then upper-cased. Must match `^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$` and pass the ISO 7064 mod-97 checksum. **A valid IBAN does not prove the bank account exists or is active.** |
+| `counterpartyIban` | All whitespace removed, then upper-cased. The country must be in the SWIFT IBAN registry and the length must match that country (e.g. DE 22, ES 24, FR 27). The value must also match `^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$` and pass the ISO 7064 mod-97 checksum. The checks run cheapest first and allocate nothing: one table read per request, about 0.17 µs in total, measured the same as before the country check was added. **A valid IBAN does not prove the bank account exists or is active.** |
 | `description` | Required, trimmed, 1–255 characters. Unicode letters, marks, digits, punctuation, symbols and spaces are allowed; control characters are not. |
 | `direction` | `DEBIT` (money out) or `CREDIT` (money in). |
 | `email` | Trimmed and lower-cased, at most 254 characters, unique (`uk_users_email`). |

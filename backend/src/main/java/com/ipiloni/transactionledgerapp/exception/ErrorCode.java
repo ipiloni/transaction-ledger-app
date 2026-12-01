@@ -18,6 +18,7 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication is required", Level.DEBUG),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password", Level.INFO),
     FORBIDDEN(HttpStatus.FORBIDDEN, "Access denied", Level.WARN),
+    CORS_ORIGIN_NOT_ALLOWED(HttpStatus.FORBIDDEN, "Origin not allowed", Level.DEBUG),
     TRANSACTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Transaction not found", Level.DEBUG),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "Resource not found", Level.DEBUG),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not allowed", Level.DEBUG),
