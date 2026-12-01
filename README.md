@@ -38,9 +38,11 @@ docker compose up -d --build
 - OpenAPI spec: http://localhost:8080/v3/api-docs
 - Health: http://localhost:8080/actuator/health
 
+**Demo account.** On startup the backend creates a ready-made account (unless its email already exists), so the app can be tried without registering: **`ignacio.piloni@hotmail.com` / `Ledger-Demo-2026`**, with a few saved recipients and a short history of payments and income in EUR and USD. It is created through the same services as any request, so it obeys every rule. Turn it off with `DEMO_DATA_ENABLED=false`; change its password with `DEMO_USER_PASSWORD`.
+
 PostgreSQL keeps its data in the `ledger-pgdata` volume. It is only reachable from `127.0.0.1`. `docker compose down -v` removes the volume.
 
-`POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` are applied only when that volume is first created. If you change them afterwards, the existing database keeps the old credentials: postgres stays unhealthy (its healthcheck logs in as the configured user) and the backend does not start. Recreate the volume with `docker compose down -v` (this deletes the data) or set the old values back.
+`POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` are applied only when that volume is first created. If you change them afterwards, the existing database keeps the old credentials: postgres stays unhealthy (its healthcheck logs in as the configured user) and the backend does not start. Recreate the volume with `docker compose down -v` (this deletes the data) or set the old values back. The same applies to a volume created by an older version of the schema: `schema.sql` creates what is missing but never alters existing tables, and Hibernate's `validate` stops the backend if a column is missing, so recreate the volume.
 
 ## Running locally
 
@@ -71,7 +73,7 @@ npm run dev        # http://localhost:5173
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite (425 tests) measures about 98.7% line and 93.5% branch coverage. It ran 5 times in a row with no failures.
+- `check` fails below **90% line / 85% branch** coverage. The current suite (449 tests) measures about 98.5% line and 93.8% branch coverage. It ran 3 times in a row with no failures.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
@@ -83,6 +85,7 @@ npm run dev        # http://localhost:5173
 | CORS and headers | allowed vs unknown origin (preflight and actual request), disallowed methods and headers, exposed headers, security headers on success and on every kind of error, HSTS only over HTTPS, Swagger UI unaffected by the API CSP |
 | Security | BOLA in both directions, smuggled owner fields and query parameters, foreign ids, a token matrix (missing, expired, wrong key, tampered, `alg: none`, wrong issuer, non-UUID subject), no sessions, interleaved users |
 | Concurrency | simultaneous registrations with one email, parallel writes by different users, parallel retries with one idempotency key |
+| Recipients and demo data | save, list by name, duplicate IBAN (409), the 100 cap, ownership (another user's id is 404), the saved name kept on new transactions, the demo seeder creating its data once |
 | Passwords and session | common-password table (case, NFKC, probing, sizing), email-in-password rule, change password, session cookie attributes, CSRF required for cookie writes only, logout |
 
 Frontend:
@@ -100,8 +103,8 @@ npx playwright install chromium   # or PW_CHANNEL=chrome to use an installed Chr
 npm run test:e2e
 ```
 
-- Vitest (112 tests, about 95% line and 93% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table, the form and every screen flow.
-- Playwright (8 runs: 4 journeys × desktop and phone): register with a common password refused inline, record transactions that appear without a reload, sort, filter by date, page, change the password, sign out, guarded routes, the cookie flags and no horizontal scrolling. It passed 3 times in a row.
+- Vitest (117 tests, about 95% line and 91% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table, every step of the new-transaction form (inline errors, server errors sent back to the right step, one idempotency key per payload), recipients and every screen flow.
+- Playwright (10 runs: 5 journeys × desktop and phone): register with a common password refused inline; record payments and income in EUR and JPY that appear without a reload; save a recipient on the way and reuse it; sort, filter by date and page; change the password, sign out and hit a guarded route; the demo account; no screen scrolls sideways and phones get the bottom bar. It passed 3 times in a row.
 
 ## API
 
@@ -118,6 +121,9 @@ All endpoints except register, login and logout require authentication: `Authori
 | `POST` | `/api/v1/transactions` | Record a transaction (201; 200 on idempotent replay) |
 | `GET` | `/api/v1/transactions` | Paginated history with optional date range |
 | `GET` | `/api/v1/transactions/{id}` | One transaction (404 if missing **or** not yours) |
+| `GET` | `/api/v1/recipients` | Saved recipients, sorted by name |
+| `POST` | `/api/v1/recipients` | Save a recipient (201; 409 if that IBAN is already saved) |
+| `DELETE` | `/api/v1/recipients/{id}` | Remove a saved recipient (204; 404 if missing **or** not yours) |
 
 `postman_collection.json` contains every request. The login request stores the token automatically.
 
@@ -127,7 +133,7 @@ All endpoints except register, login and logout require authentication: `Authori
 API=http://localhost:8080
 
 curl -s -X POST $API/api/v1/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"jane.doe@example.com","password":"correct-horse-battery"}'
+  -d '{"fullName":"Jane Doe","email":"jane.doe@example.com","password":"correct-horse-battery"}'
 
 TOKEN=$(curl -s -X POST $API/api/v1/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"jane.doe@example.com","password":"correct-horse-battery"}' | jq -r .accessToken)
@@ -186,13 +192,15 @@ Clients should branch on `code`. Messages are fixed or built from our own constr
 | `FORBIDDEN` | 403 | Authenticated but not allowed |
 | `CORS_ORIGIN_NOT_ALLOWED` | 403 | Browser request from an origin, method or header outside the CORS policy |
 | `CSRF_TOKEN_INVALID` | 403 | Cookie-authenticated write without a matching `X-XSRF-TOKEN` header |
-| `TRANSACTION_NOT_FOUND` / `RESOURCE_NOT_FOUND` | 404 | Unknown or foreign transaction / unknown path |
+| `TRANSACTION_NOT_FOUND` / `RECIPIENT_NOT_FOUND` / `RESOURCE_NOT_FOUND` | 404 | Unknown or foreign transaction or recipient / unknown path |
 | `METHOD_NOT_ALLOWED` | 405 | |
 | `NOT_ACCEPTABLE` | 406 | Client does not accept JSON |
 | `EMAIL_ALREADY_REGISTERED` | 409 | |
+| `RECIPIENT_ALREADY_SAVED` | 409 | That IBAN is already one of the user's recipients |
 | `PAYLOAD_TOO_LARGE` | 413 | Body over 16 KB |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Body is not `application/json` |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | |
+| `RECIPIENT_LIMIT_REACHED` | 422 | 100 recipients already saved |
 | `TOO_MANY_REQUESTS` | 429 | Rate limit hit (`Retry-After` set) |
 | `INTERNAL_ERROR` | 500 | Unexpected failure |
 | `SERVICE_OVERLOADED` | 503 | Load shed: too many requests in flight (`Retry-After: 5`) |
@@ -213,7 +221,7 @@ backend/src/main/java/com/ipiloni/transactionledgerapp
 ├── controller   *Api interfaces (HTTP contract + OpenAPI docs) and thin controllers implementing them
 ├── service      use cases and transaction boundaries
 ├── repository   Spring Data interfaces (owner-scoped queries only)
-├── entity       JPA entities (User, Transaction, TransactionDirection)
+├── entity       JPA entities (User, Transaction, TransactionDirection, Recipient)
 ├── dto          request/response records, sort whitelist, validation patterns
 ├── validation   @Iban, @IsoCurrency and @NotCommonPassword constraints
 ├── security     JWT issuing, session cookie, CSRF, user lookup, 401/403 handlers
@@ -228,7 +236,8 @@ Design decisions:
 - **One error catalogue.** `ErrorCode` holds each error's status, client message and log level. `ApiException` is the only custom exception. `ErrorResponseWriter` is the only place that builds error bodies and logs failures, and every error path (MVC, security, filters, container) goes through it.
 - **Append-only ledger.** `Transaction` has no setters. `direction` (DEBIT/CREDIT) carries the sign, so amounts stay strictly positive and balances can be computed.
 - **Contract separated from behavior.** Each controller implements an `*Api` interface (`TransactionApi`, `AuthApi`, `UserApi`) that holds the routes, parameters, validation and every OpenAPI annotation. Controllers only contain the logic. The contract is also exported to `openapi.yaml` at the repository root on every test run, so it is versioned, reviewable in diffs and ready for frontend client generation.
-- **Owner-scoped repository.** `TransactionRepository` extends the bare `Repository` rather than `JpaRepository`. That way `findAll()` / `findById()` simply don't exist, so the code can't read data without an owner filter by mistake.
+- **Recipients are a convenience, not a dependency.** A user can save counterparties (name and IBAN) to record transactions with them faster. When a transaction's IBAN is a saved recipient, its name is copied onto the entry (`counterpartyName`), so the history still reads "Sent to Northside Lettings" after the recipient is renamed or deleted. Transactions never reference the recipients table.
+- **Owner-scoped repositories.** `TransactionRepository` and `RecipientRepository` extend the bare `Repository` rather than `JpaRepository`. That way `findAll()` / `findById()` simply don't exist, so the code can't read data without an owner filter by mistake.
 
 ## Frontend
 
@@ -237,17 +246,21 @@ frontend/src
 ├── styles/theme.css   the only place for colours, fonts, radii, shadows and motion
 ├── api/               fetch client, endpoints, types generated from ../openapi.yaml
 ├── validation/        client rules mirroring the backend (amount, IBAN mod-97, description, password)
-├── stores/            Pinia: auth session, toasts
-├── composables/       useForm, useTransactions (state ↔ URL), useCurrencies
-├── components/ui/     BaseButton, BaseField, BaseInput, BaseSelect, BaseDialog, BaseTable, BasePagination, ToastHost
-├── components/        transaction table, filters and form; password checklist
-├── layouts/, views/   app shell; transactions, account, login, register, not found
+├── stores/            Pinia: auth session, the new-transaction dialog, toasts
+├── composables/       useForm, useTransactions (state ↔ URL), useRecipients, useCurrencies
+├── components/ui/     AppIcon, BaseButton, BaseField, BaseInput, BaseSelect, BaseDialog, BaseTable, BasePagination, ToastHost
+├── components/record/ the new-transaction flow: counterparty, amount, review and confirmation steps
+├── components/        transaction table and filters, recipient dialog, password checklist
+├── layouts/, views/   app shell and account menu; home, activity, recipients, account, login, register, not found
 └── router/            lazy routes and guards (auth-only → /login?redirect=…, guest-only → /)
 ```
 
 - **Theming.** `theme.css` declares Tailwind 4 `@theme` tokens: white `#FFFFFF`, sky `#C6D7FF`, primary `#3C32F9` and near-black ink, with every other shade derived by `color-mix()`. Components only use these tokens, so changing a value there restyles the whole app. Motion durations live there too and drop to 0 under `prefers-reduced-motion`. Fonts (Geist, Geist Mono) are self-hosted.
-- **One table format.** Every table is `BaseTable`: sortable headers with `aria-sort`, loading skeleton, empty and error states, a real `<table>` from `md` up and labelled cards on phones, always with `BasePagination`.
-- **Transactions screen.** Sorting, paging and the date range are server-side and live in the URL, so a reload or a shared link keeps them. New transactions are created in a dialog with a fresh `Idempotency-Key` per form, and the list refreshes without a page reload. When sorted by date, rows are grouped by day.
+- **Navigation.** On desktop a top bar holds the screens (icon and label on one row), the one primary action "New transaction" and the account menu. On phones and tablets a bottom tab bar holds the screens on either side of a round "New" button in its centre, and never covers content.
+- **Screens.** *Home*: the latest movements next to the saved and recent counterparties, each one tap away from a new transaction. *Activity*: the full statement. *Recipients*: saved counterparties, to add, remove (with an inline confirmation) or record with. *Account*: profile, password and sign-out.
+- **One table format.** Every table is `BaseTable`: sortable headers with `aria-sort`, loading skeleton, empty and error states, a real `<table>` from `md` up and compact cards on phones (title and amount on one line, the rest labelled), with `BasePagination` where the list is paged.
+- **New transaction.** A three-step dialog (a bottom sheet on phones): the counterparty (search saved and recent ones, or type an IBAN, validated as it is typed, with an option to save it), then whether it was paid or received with the amount and currency (decimals per currency), then the description and a review. Server errors go back to the step they concern. One `Idempotency-Key` per payload: a retry of the same entry reuses it, a change gets a new one. After saving, every list refreshes without a page reload.
+- **Activity.** Sorting, paging and the date range are server-side and live in the URL, so a reload or a shared link keeps them. When sorted by date, rows are grouped by day; each row says who the other party was ("Sent to Northside Lettings", "Received from Acme Studio").
 - **Exact amounts.** JSON numbers like `12345678901234.56` lose precision as JavaScript doubles, so the client reads `amount` as a string and sends the validated digits back unquoted.
 - **Errors.** One client maps the uniform error body: `VALIDATION_FAILED` goes inline under the matching field, a 401 returns to sign-in with a "session expired" message, and other errors (403, 409, 422, 429 with `Retry-After`, 5xx, network) become toasts.
 - **Contract.** `npm run gen:api` regenerates `src/api/schema.ts` from `openapi.yaml`, and the build fails if they drift apart.
@@ -296,6 +309,8 @@ frontend/src
 | `description` | Required. **Unicode NFC-normalized**, then trimmed, 1–255 characters. Unicode letters, marks, digits, punctuation, symbols and spaces are allowed; control characters are not. |
 | `direction` | `DEBIT` (money out) or `CREDIT` (money in). |
 | `email` | Trimmed and lower-cased, at most 254 characters, unique (`uk_users_email`). |
+| `fullName` | Account holder's name at registration. NFC-normalized and trimmed, 2–100 characters: letters, marks, spaces, apostrophes, dots and hyphens, starting with a letter. |
+| recipient `name` / `iban` | Name: NFC-normalized, 1–100 characters of the same set as descriptions. IBAN: the same rules as `counterpartyIban`; unique per user (`uk_recipients_user_iban`). |
 
 **Unicode normalization:** the same visible text can arrive composed (`é` = U+00E9) or decomposed (`e` + U+0301), depending on the client. Without normalization, the same description would be stored differently, count differently against length limits, and make an idempotent retry from another device look like a different payload (`422`). Descriptions are therefore normalized to **NFC**, which never changes meaning: `m²` stays `m²`. Passwords are normalized to **NFKC**, as recommended by NIST SP 800-63B, so the same password typed on another device or keyboard still matches. They are not trimmed. Already-normalized input, which includes all ASCII, passes a fast check and is returned untouched.
 
@@ -412,6 +427,7 @@ The fixes were the in-flight limit, the bulkhead, the memory caps and lowering t
 | `CB_FAILURE_RATE_THRESHOLD`, `CB_SLIDING_WINDOW_SIZE`, `CB_MINIMUM_NUMBER_OF_CALLS`, `CB_WAIT_IN_OPEN_STATE`, `CB_PERMITTED_CALLS_IN_HALF_OPEN` | `50`, `20`, `10`, `30s`, `3` | Circuit breaker |
 | `SERVER_MAX_CONNECTIONS` | `8192` | Open HTTP connections |
 | `SERVER_PORT` | `8080` | HTTP port |
+| `DEMO_DATA_ENABLED` / `DEMO_USER_PASSWORD` | `true` / `Ledger-Demo-2026` | Create the demo account on startup, and its password |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | `none` | `native` behind a trusted proxy (set in compose): client IP and scheme come from `X-Forwarded-*` sent by private-network proxies only |
 
 Docker Compose reads `.env` (see `.env.example`): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `FRONTEND_PORT` (default `3000`), `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above. The frontend container is non-root nginx with a read-only filesystem, 64 MB of memory and half a CPU.
@@ -425,7 +441,7 @@ The `test` profile (`application-test.yml`) uses a test-only secret, and its dat
 - Refresh tokens and a token denylist. Today, logout clears the cookie and a password change does not end other sessions: access tokens are short-lived but cannot be revoked before they expire.
 - Edge protection (CDN/WAF, gateway rate and connection limits) and distributed rate limiting (gateway or Redis) when running more than one instance.
 - Metrics for rejections and resilience state (Micrometer + Prometheus). Flood-prone rejections log at DEBUG, so metrics should be the way to watch attack volume.
-- Accounts as a separate entity if one user needs several ledgers.
+- Accounts as a separate entity if one user needs several ledgers, and, on top of that, transfers between accounts of the platform (a balance per account, the debit and the credit in one database transaction).
 - A jlink-trimmed runtime image to save roughly 100 MB.
 - TLS termination in front of nginx (the session cookie is `Secure`; browsers only accept it over plain HTTP on `localhost`).
 

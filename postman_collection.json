@@ -28,6 +28,10 @@
     {
       "key": "transactionId",
       "value": ""
+    },
+    {
+      "key": "recipientId",
+      "value": ""
     }
   ],
   "auth": {
@@ -60,7 +64,7 @@
             "url": "{{baseUrl}}/api/v1/auth/register",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+              "raw": "{\n  \"fullName\": \"Jane Doe\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
             }
           }
         },
@@ -280,6 +284,71 @@
             },
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/transactions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Recipients",
+      "item": [
+        {
+          "name": "Save a recipient (stores its id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('recipientId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/recipients",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Northside Lettings\",\n  \"iban\": \"GB82 WEST 1234 5698 7654 32\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Save the same IBAN again (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/recipients",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Landlord\",\n  \"iban\": \"GB82WEST12345698765432\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List recipients",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/recipients"
+          }
+        },
+        {
+          "name": "Delete the recipient (204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/recipients/{{recipientId}}"
           }
         }
       ]

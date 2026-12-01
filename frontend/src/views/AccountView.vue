@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import FormError from '@/components/FormError.vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
 import PasswordChecklist from '@/components/PasswordChecklist.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -13,6 +16,20 @@ import { newPassword, normalizePassword, required } from '@/validation/rules'
 
 const auth = useAuth()
 const toasts = useToasts()
+const router = useRouter()
+const signingOut = ref(false)
+
+/** On phones the account menu is the bottom bar's Account tab, so signing out lives on this screen. */
+async function signOut() {
+  signingOut.value = true
+  try {
+    await auth.logout()
+    toasts.info('You have signed out.')
+  } finally {
+    signingOut.value = false
+    await router.push({ name: 'login' })
+  }
+}
 
 const form = useForm(
   { currentPassword: '', newPassword: '', confirmation: '' },
@@ -38,12 +55,15 @@ async function onSubmit() {
     <h1 class="text-2xl font-medium tracking-tight">Account</h1>
     <p class="mt-1 text-muted">Signed in as {{ auth.user?.email }}</p>
 
+
     <section class="mt-8 grid gap-6 border-t border-line pt-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" aria-labelledby="profile-title">
       <div>
         <h2 id="profile-title" class="text-base font-medium">Profile</h2>
-        <p class="mt-1 text-muted">The email you sign in with.</p>
+        <p class="mt-1 text-muted">Your name and the email you sign in with.</p>
       </div>
       <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 rounded-card border border-line bg-surface p-5">
+        <dt class="text-muted">Name</dt>
+        <dd class="truncate font-medium">{{ auth.user?.fullName }}</dd>
         <dt class="text-muted">Email</dt>
         <dd class="truncate font-medium">{{ auth.user?.email }}</dd>
         <dt class="text-muted">Member since</dt>
@@ -87,6 +107,14 @@ async function onSubmit() {
           <BaseButton type="submit" variant="primary" :loading="form.submitting.value">Change password</BaseButton>
         </div>
       </form>
+    </section>
+
+    <section class="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-8 lg:hidden" aria-label="Session">
+      <p class="text-muted">Signed in on this device.</p>
+      <BaseButton :loading="signingOut" @click="signOut">
+        <AppIcon name="sign-out" :size="18" />
+        Sign out
+      </BaseButton>
     </section>
   </AppLayout>
 </template>

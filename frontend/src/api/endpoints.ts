@@ -1,11 +1,11 @@
 import { jsonWithExactAmount, request } from './client'
-import type { Currency, NewTransaction, Page, Transaction, TransactionQuery, User } from './types'
+import type { Currency, NewTransaction, Page, Recipient, Transaction, TransactionQuery, User } from './types'
 
 /** Every backend call the frontend makes, one function each. Components never call fetch directly. */
 
 export const authApi = {
-  register: (email: string, password: string) =>
-    request<User>('POST', '/auth/register', { body: JSON.stringify({ email, password }) }),
+  register: (fullName: string, email: string, password: string) =>
+    request<User>('POST', '/auth/register', { body: JSON.stringify({ fullName, email, password }) }),
 
   /** Sets the HttpOnly session cookie; the token in the body is for API clients and is ignored here. */
   login: async (email: string, password: string): Promise<void> => {
@@ -37,6 +37,13 @@ export const transactionsApi = {
       headers: { 'Idempotency-Key': idempotencyKey },
     })
   },
+}
+
+export const recipientsApi = {
+  list: () => request<Recipient[]>('GET', '/recipients'),
+  create: (name: string, iban: string) =>
+    request<Recipient>('POST', '/recipients', { body: JSON.stringify({ name, iban }) }),
+  remove: (id: string) => request<void>('DELETE', `/recipients/${id}`),
 }
 
 export const currenciesApi = {

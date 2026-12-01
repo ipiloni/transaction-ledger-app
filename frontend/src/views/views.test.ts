@@ -1,28 +1,46 @@
 /**
  * Screen-level tests: the real router, stores and components, with only the network mocked.
- * Each test follows one thing a user does.
+ * Each test follows one thing a user does. Dialogs are teleported to <body>, so they are read from
+ * `document` rather than from the mounted wrapper.
  */
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App.vue'
 import { ApiError } from '@/api/client'
-import { authApi, currenciesApi, transactionsApi, usersApi } from '@/api/endpoints'
-import type { Page, Transaction } from '@/api/types'
+import { authApi, currenciesApi, recipientsApi, transactionsApi, usersApi } from '@/api/endpoints'
+import type { Page, Recipient, Transaction, User } from '@/api/types'
 import { resetCurrencies } from '@/composables/useCurrencies'
+import { resetRecipients } from '@/composables/useRecipients'
 import { createAppRouter } from '@/router'
 
-const jane = { id: 'u1', email: 'jane@example.com', createdAt: '2026-11-03T10:00:00Z' }
-const rent: Transaction = {
-  id: 't1',
-  direction: 'DEBIT',
-  amount: '1250.00',
+const jane: User = {
+  id: 'u1',
+  fullName: 'Jane Doe',
+  email: 'jane@example.com',
+  createdAt: '2026-11-03T10:00:00Z',
+}
+const salary: Transaction = {
+  id: 't0',
+  direction: 'CREDIT',
+  amount: '2850.00',
   currency: 'EUR',
-  description: 'Monthly rent payment',
+  description: 'Salary, November',
   counterpartyIban: 'DE89370400440532013000',
+  counterpartyName: 'Acme Studio',
   createdAt: new Date().toISOString(),
 }
-const salary: Transaction = { ...rent, id: 't2', direction: 'CREDIT', amount: '3480.00', description: 'Salary November' }
+const rent: Transaction = {
+  ...salary,
+  id: 't1',
+  direction: 'DEBIT',
+  amount: '450.00',
+  description: 'Flat rent',
+  counterpartyIban: 'GB82WEST12345698765432',
+  counterpartyName: 'Northside Lettings',
+}
+const landlord: Recipient = { id: 'r1', name: 'Northside Lettings', iban: 'GB82WEST12345698765432', createdAt: '2026-11-04T10:00:00Z' }
+const NEW_IBAN = 'ES9121000418450200051332'
 
 function page(content: Transaction[], totalElements = content.length): Page<Transaction> {
   return { content, page: 0, size: 20, totalElements, totalPages: Math.ceil(totalElements / 20), first: true, last: true }
@@ -41,15 +59,52 @@ async function openApp(path: string) {
   return { router, wrapper }
 }
 
-function button(name: string) {
-  const found = wrapper!.findAll('button').find((candidate) => candidate.text().trim() === name)
+function buttons(root: ParentNode = document): HTMLButtonElement[] {
+  return Array.from(root.querySelectorAll('button'))
+}
+
+function button(name: string, root: ParentNode = document): HTMLButtonElement {
+  const text = (candidate: HTMLButtonElement) => candidate.textContent?.replace(/\s+/g, ' ').trim()
+  const found =
+    buttons(root).find((candidate) => text(candidate) === name || candidate.getAttribute('aria-label') === name) ??
+    buttons(root).find((candidate) => text(candidate)?.includes(name))
   if (!found) throw new Error(`No button "${name}"`)
   return found
 }
 
+async function click(name: string, root: ParentNode = document) {
+  button(name, root).click()
+  await flushPromises()
+}
+
+/** The input labelled `label`, wherever it is (page or dialog). */
+function field(label: string): HTMLInputElement {
+  const found = Array.from(document.querySelectorAll('label')).find((candidate) => candidate.textContent?.trim().startsWith(label))
+  const input = found && document.getElementById(found.htmlFor)
+  if (!(input instanceof HTMLInputElement)) throw new Error(`No field "${label}"`)
+  return input
+}
+
+async function type(label: string, value: string) {
+  const input = field(label)
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+async function submit(selector = '[role="dialog"] form') {
+  document.querySelector(selector)!.dispatchEvent(new Event('submit'))
+  await flushPromises()
+}
+
+const dialogText = () => document.querySelector('[role="dialog"]')?.textContent ?? ''
+const bodyText = () => document.body.textContent ?? ''
+
 beforeEach(() => {
   resetCurrencies()
+  resetRecipients()
   vi.spyOn(currenciesApi, 'list').mockResolvedValue([{ code: 'EUR', minorUnits: 2 }])
+  vi.spyOn(recipientsApi, 'list').mockResolvedValue([landlord])
 })
 
 afterEach(() => {
@@ -65,17 +120,16 @@ describe('signing in', () => {
     const login = vi.spyOn(authApi, 'login').mockResolvedValue()
     const list = vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent]))
 
-    const { router } = await openApp('/?sort=amount,desc')
+    const { router } = await openApp('/activity?sort=amount,desc')
     expect(router.currentRoute.value.name).toBe('login')
 
-    await wrapper!.find('input[type="email"]').setValue('jane@example.com')
-    await wrapper!.find('input[type="password"]').setValue('harbour-lantern-7319')
-    await wrapper!.find('form').trigger('submit')
-    await flushPromises()
+    await type('Email', 'jane@example.com')
+    await type('Password', 'harbour-lantern-7319')
+    await submit('form')
 
     expect(login).toHaveBeenCalledWith('jane@example.com', 'harbour-lantern-7319')
     expect(me).toHaveBeenCalledTimes(2)
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/?sort=amount,desc'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/activity?sort=amount,desc'))
     await flushPromises()
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ sort: 'amount,desc' }))
   })
@@ -84,69 +138,104 @@ describe('signing in', () => {
     vi.spyOn(usersApi, 'me').mockRejectedValue(new ApiError('UNAUTHORIZED', 401, 'x'))
     vi.spyOn(authApi, 'login').mockRejectedValue(new ApiError('INVALID_CREDENTIALS', 401, 'Invalid email or password'))
     await openApp('/login')
-    await wrapper!.find('input[type="email"]').setValue('jane@example.com')
-    await wrapper!.find('input[type="password"]').setValue('wrong-password-123')
-    await wrapper!.find('form').trigger('submit')
-    await flushPromises()
+    await type('Email', 'jane@example.com')
+    await type('Password', 'wrong-password-123')
+    await submit('form')
     expect(wrapper!.text()).toContain('Invalid email or password')
   })
 
-  it('shows "too common" from the server under the password when registering', async () => {
+  it('validates the name and shows "too common" from the server under the password', async () => {
     vi.spyOn(usersApi, 'me').mockRejectedValue(new ApiError('UNAUTHORIZED', 401, 'x'))
-    vi.spyOn(authApi, 'register').mockRejectedValue(
+    const register = vi.spyOn(authApi, 'register').mockRejectedValue(
       new ApiError('VALIDATION_FAILED', 400, 'password: is too common, choose another one', { password: 'is too common, choose another one' }),
     )
     await openApp('/register')
-    await wrapper!.find('input[type="email"]').setValue('jane@example.com')
-    await wrapper!.find('input[type="password"]').setValue('qwerty123456')
-    await wrapper!.find('form').trigger('submit')
-    await flushPromises()
+    await type('Full name', 'J')
+    await type('Email', 'jane@example.com')
+    await type('Password', 'qwerty123456')
+    await submit('form')
+    expect(register).not.toHaveBeenCalled()
+    expect(wrapper!.text()).toContain('must be between 2 and 100 characters')
+
+    await type('Full name', 'Jane Doe')
+    await submit('form')
+    expect(register).toHaveBeenCalledWith('Jane Doe', 'jane@example.com', 'qwerty123456')
     expect(wrapper!.find('[role="alert"]').text()).toBe('is too common, choose another one')
   })
 
-  it('creates the account and signs in', async () => {
+  it('opens the account and lands on Home', async () => {
     vi.spyOn(usersApi, 'me').mockRejectedValueOnce(new ApiError('UNAUTHORIZED', 401, 'x')).mockResolvedValue(jane)
-    vi.spyOn(authApi, 'register').mockResolvedValue(jane)
+    const register = vi.spyOn(authApi, 'register').mockResolvedValue(jane)
     vi.spyOn(authApi, 'login').mockResolvedValue()
     vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([]))
     const { router } = await openApp('/register')
-    await wrapper!.find('input[type="email"]').setValue('jane@example.com')
-    await wrapper!.find('input[type="password"]').setValue('harbour-lantern-7319')
-    await wrapper!.find('form').trigger('submit')
-    await flushPromises()
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('transactions'))
-    expect(document.body.textContent).toContain('Your account is ready.')
+    await type('Full name', ' Jane Doe ')
+    await type('Email', 'jane@example.com')
+    await type('Password', 'harbour-lantern-7319')
+    await submit('form')
+    expect(register).toHaveBeenCalledWith('Jane Doe', 'jane@example.com', 'harbour-lantern-7319')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    expect(bodyText()).toContain('Your account is ready.')
     await vi.waitFor(() => expect(wrapper!.text()).toContain('No transactions yet.'))
   })
 })
 
-describe('the ledger', () => {
+describe('home', () => {
+  beforeEach(() => {
+    vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent, salary]))
+  })
+
+  it('shows the latest movements and the saved and recent counterparties', async () => {
+    await openApp('/')
+    const text = wrapper!.text()
+    expect(text).toContain('Hi, Jane')
+    expect(text).toContain('Sent to Northside Lettings')
+    expect(text).toContain('Received from Acme Studio')
+    expect(text).toContain('−450.00')
+    expect(text).toContain('+2,850.00')
+    const shortcuts = wrapper!.find('section[aria-labelledby="recipients-title"]').text()
+    expect(shortcuts).toContain('Northside Lettings')
+    expect(shortcuts).toContain('Acme Studio')
+    expect(shortcuts).toContain('Recent')
+  })
+
+  it('starts a transaction with a recipient straight at the amount', async () => {
+    await openApp('/')
+    wrapper!.find('section[aria-labelledby="recipients-title"] li button').element.dispatchEvent(new Event('click'))
+    await flushPromises()
+    expect(dialogText()).toContain('Step 2 of 3')
+    expect(document.activeElement).toBe(field('Amount'))
+  })
+})
+
+describe('activity', () => {
   beforeEach(() => {
     vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
   })
 
-  it('shows the statement: day groups, signed amounts, grouped IBANs and the total', async () => {
-    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([salary, rent], 2))
-    await openApp('/')
+  it('shows the statement: day groups, signed amounts, who and grouped IBANs', async () => {
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent, salary], 2))
+    await openApp('/activity')
     const text = wrapper!.text()
     expect(text).toContain('2 transactions in total')
     expect(text).toContain('Today')
-    expect(text).toContain('+3,480.00')
-    expect(text).toContain('−1,250.00')
-    expect(text).toContain('DE89 3704 0044 0532 0130 00')
+    expect(text).toContain('+2,850.00')
+    expect(text).toContain('−450.00')
+    expect(text).toContain('Sent to Northside Lettings')
+    expect(text).toContain('GB82 WEST 1234 5698 7654 32')
     expect(text).toContain('1–2 of 2')
   })
 
   it('sorts, filters and pages through the URL, and the server does the work', async () => {
     const list = vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent], 45))
-    const { router } = await openApp('/')
+    const { router } = await openApp('/activity')
 
     await wrapper!.find('thead').findAll('button')[1]!.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.sort).toBe('amount,desc')
 
-    await button('Next').trigger('click')
-    await flushPromises()
+    await click('Next')
     expect(router.currentRoute.value.query.page).toBe('1')
 
     const [from, to] = wrapper!.findAll('input[type="date"]')
@@ -161,51 +250,222 @@ describe('the ledger', () => {
     expect(wrapper!.text()).toContain('45 transactions from')
   })
 
-  it('records a transaction from the dialog and shows it without a reload', async () => {
-    const list = vi.spyOn(transactionsApi, 'list').mockResolvedValueOnce(page([rent])).mockResolvedValue(page([salary, rent]))
-    vi.spyOn(transactionsApi, 'create').mockResolvedValue(salary)
-    await openApp('/')
-
-    await button('New transaction').trigger('click')
-    await flushPromises()
-    const dialog = document.querySelector('[role="dialog"]') as HTMLElement
-    const inputs = dialog.querySelectorAll<HTMLInputElement>('input:not([type="radio"])')
-    for (const [input, value] of [
-      [inputs[0]!, '3480'],
-      [inputs[1]!, 'Salary November'],
-      [inputs[2]!, 'DE89370400440532013000'],
-    ] as const) {
-      input.value = value
-      input.dispatchEvent(new Event('input'))
-    }
-    dialog.querySelector('form')!.dispatchEvent(new Event('submit'))
-    await flushPromises()
-
-    expect(list).toHaveBeenCalledTimes(2)
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
-    expect(document.body.textContent).toContain('Transaction recorded.')
-    expect(wrapper!.text()).toContain('Salary November')
-  })
-
   it('keeps the frame and offers a retry when loading fails', async () => {
     const list = vi
       .spyOn(transactionsApi, 'list')
       .mockRejectedValueOnce(new ApiError('SERVICE_UNAVAILABLE', 503, 'Service temporarily unavailable, retry later'))
       .mockResolvedValue(page([rent]))
-    await openApp('/')
+    await openApp('/activity')
     expect(wrapper!.text()).toContain('Service temporarily unavailable, retry later')
-    await button('Try again').trigger('click')
-    await flushPromises()
+    await click('Try again')
     expect(list).toHaveBeenCalledTimes(2)
-    expect(wrapper!.text()).toContain('Monthly rent payment')
+    expect(wrapper!.text()).toContain('Flat rent')
   })
 
   it('says when a date range has no transactions', async () => {
     vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([]))
-    await openApp('/?from=2030-01-01')
+    await openApp('/activity?from=2030-01-01')
     expect(wrapper!.text()).toContain('No transactions between these dates.')
-    await button('Clear dates').trigger('click')
+    await click('Clear dates')
+  })
+})
+
+describe('recording a transaction', () => {
+  let create: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent, salary]))
+    vi.spyOn(currenciesApi, 'list').mockResolvedValue([
+      { code: 'EUR', minorUnits: 2 },
+      { code: 'JPY', minorUnits: 0 },
+    ])
+    create = vi.spyOn(transactionsApi, 'create').mockResolvedValue({ ...rent, id: 't9' })
+  })
+
+  async function startFromTheBar() {
+    const app = await openApp('/activity')
+    await click('New transaction')
+    expect(dialogText()).toContain('Step 1 of 3')
+    return app
+  }
+
+  async function fillAll(amount = '20', description = 'Rent') {
+    await type('Name or IBAN', NEW_IBAN)
+    await submit()
+    await type('Amount', amount)
+    await submit()
+    await type('Description', description)
+    await submit()
+  }
+
+  it('validates each step and records the entry with an idempotency key, refreshing the list', async () => {
+    const list = vi.mocked(transactionsApi.list)
+    await startFromTheBar()
+    const callsBefore = list.mock.calls.length
+
+    await type('Name or IBAN', 'es91 2100 0418 4502 0005 1332')
+    expect(dialogText()).toContain('Valid IBAN')
+    await submit()
+
+    expect(dialogText()).toContain('Up to 2 decimals in EUR')
+    await type('Amount', '10.555')
+    await submit()
+    expect(dialogText()).toContain('Amount must have at most 2 decimal places')
+    ;(document.querySelector('[role="dialog"] select') as HTMLSelectElement).value = 'JPY'
+    document.querySelector('[role="dialog"] select')!.dispatchEvent(new Event('change'))
+    await type('Amount', '1500')
+    ;(document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="radio"]')[1]!).click()
     await flushPromises()
+    await submit()
+
+    expect(dialogText()).toContain('Step 3 of 3')
+    expect(dialogText()).toContain('+JPY 1,500')
+    await submit()
+    expect(dialogText()).toContain('Description is required')
+    await type('Description', '  Refund from the hotel ')
+    await submit()
+
+    expect(create).toHaveBeenCalledWith(
+      { direction: 'CREDIT', amount: '1500', currency: 'JPY', description: 'Refund from the hotel', counterpartyIban: NEW_IBAN },
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    )
+    expect(dialogText()).toContain('Transaction recorded')
+    expect(dialogText()).toContain('+JPY 1,500')
+    await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(callsBefore))
+    await click('Done')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('rejects an invalid IBAN before going on', async () => {
+    await startFromTheBar()
+    await type('Name or IBAN', 'DE88370400440532013000')
+    expect(dialogText()).toContain('the format or the check digits are not valid')
+    await submit()
+    expect(dialogText()).toContain('Step 1 of 3')
+  })
+
+  it('picks a saved recipient, can go back, and keeps what was typed', async () => {
+    await startFromTheBar()
+    await type('Name or IBAN', 'north')
+    expect(dialogText()).toContain('Northside Lettings')
+    await click('Northside Lettings')
+    expect(dialogText()).toContain('Step 2 of 3')
+    await type('Amount', '450')
+    await submit()
+    expect(dialogText()).toContain('To')
+    expect(dialogText()).toContain('Northside Lettings')
+
+    await click('Back')
+    expect(field('Amount').value).toBe('450')
+    await click('Back')
+    expect(dialogText()).toContain('Step 1 of 3')
+  })
+
+  it('reuses the key when the same entry is retried, and takes a new one when it changes', async () => {
+    const offline = new ApiError('NETWORK_ERROR', 0, 'Could not reach the server.')
+    create.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline)
+    await startFromTheBar()
+    await fillAll()
+    expect(dialogText()).toContain('Could not reach the server.')
+
+    await submit()
+    const [first, retry] = create.mock.calls
+    expect(retry![1]).toBe(first![1])
+
+    await click('Change', document.querySelectorAll('[role="dialog"] dl > div')[1]!)
+    await type('Amount', '25')
+    await submit()
+    expect(field('Description').value).toBe('Rent')
+    await submit()
+
+    expect(create).toHaveBeenCalledTimes(3)
+    expect(create.mock.calls[2]![0]).toMatchObject({ amount: '25' })
+    expect(create.mock.calls[2]![1]).not.toBe(first![1])
+    expect(dialogText()).toContain('Transaction recorded')
+  })
+
+  it('takes the user back to the step a server error is about', async () => {
+    create.mockRejectedValueOnce(
+      new ApiError('VALIDATION_FAILED', 400, 'counterpartyIban: must be a valid IBAN', { counterpartyIban: 'must be a valid IBAN' }),
+    )
+    await startFromTheBar()
+    await fillAll()
+    expect(dialogText()).toContain('Step 1 of 3')
+    expect(dialogText()).toContain('IBAN must be a valid IBAN')
+  })
+
+  it('saves a new counterparty first when asked, then records, and can start another', async () => {
+    const save = vi.spyOn(recipientsApi, 'create').mockResolvedValue({ ...landlord, id: 'r2', name: 'Hotel Sol', iban: NEW_IBAN })
+    await startFromTheBar()
+    await type('Name or IBAN', NEW_IBAN)
+    ;(document.querySelector('[role="dialog"] input[type="checkbox"]') as HTMLInputElement).click()
+    await flushPromises()
+    await type('Recipient name', 'Hotel Sol')
+    await submit()
+    await type('Amount', '80')
+    await submit()
+    expect(dialogText()).toContain('Hotel Sol')
+    await type('Description', 'Two nights')
+    await submit()
+
+    expect(save).toHaveBeenCalledWith('Hotel Sol', NEW_IBAN)
+    expect(save.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0]!)
+    expect(dialogText()).toContain('to Hotel Sol')
+
+    await click('Record another')
+    expect(dialogText()).toContain('Step 1 of 3')
+  })
+})
+
+describe('recipients', () => {
+  beforeEach(() => {
+    vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([]))
+  })
+
+  it('lists, adds, and removes after an inline confirmation', async () => {
+    const create = vi.spyOn(recipientsApi, 'create').mockResolvedValue({ ...landlord, id: 'r2', name: 'Hotel Sol', iban: NEW_IBAN })
+    const remove = vi.spyOn(recipientsApi, 'remove').mockResolvedValue()
+    await openApp('/recipients')
+    expect(wrapper!.text()).toContain('1 saved recipient')
+    expect(wrapper!.text()).toContain('GB82 WEST 1234 5698 7654 32')
+
+    await click('Add recipient')
+    await type('IBAN', 'DE88370400440532013000')
+    field('IBAN').dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(dialogText()).toContain('must be a valid IBAN')
+    await type('IBAN', NEW_IBAN.toLowerCase())
+    await type('Name', ' Hotel Sol ')
+    await submit()
+    expect(create).toHaveBeenCalledWith('Hotel Sol', NEW_IBAN)
+    expect(wrapper!.text()).toContain('2 saved recipients')
+
+    await click('Remove Northside Lettings')
+    expect(wrapper!.text()).toContain('Remove?')
+    await click('Keep')
+    expect(remove).not.toHaveBeenCalled()
+    await click('Remove Northside Lettings')
+    await click('Remove')
+    expect(remove).toHaveBeenCalledWith('r1')
+    expect(wrapper!.text()).toContain('1 saved recipient')
+  })
+
+  it('shows a duplicate IBAN under the IBAN field', async () => {
+    vi.spyOn(recipientsApi, 'create').mockRejectedValue(new ApiError('RECIPIENT_ALREADY_SAVED', 409, 'This IBAN is already in your recipients'))
+    await openApp('/recipients')
+    await click('Add recipient')
+    await type('IBAN', landlord.iban)
+    await type('Name', 'Landlord')
+    await submit()
+    expect(dialogText()).toContain('This IBAN is already in your recipients')
+  })
+
+  it('starts a transaction from a row', async () => {
+    await openApp('/recipients')
+    await click('Record')
+    expect(dialogText()).toContain('Step 2 of 3')
   })
 })
 
@@ -214,9 +474,11 @@ describe('the account', () => {
     vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
   })
 
-  it('changes the password', async () => {
+  it('shows the account and changes the password', async () => {
     const change = vi.spyOn(usersApi, 'changePassword').mockResolvedValue()
     await openApp('/account')
+    expect(wrapper!.text()).toContain('Jane Doe')
+    expect(wrapper!.text()).toContain('jane@example.com')
     const [current, next, confirmation] = wrapper!.findAll('input[type="password"]')
     await current!.setValue('harbour-lantern-7319')
     await next!.setValue('quiet-orchard-5512')
@@ -224,7 +486,7 @@ describe('the account', () => {
     await wrapper!.find('form').trigger('submit')
     await flushPromises()
     expect(change).toHaveBeenCalledWith('harbour-lantern-7319', 'quiet-orchard-5512')
-    expect(document.body.textContent).toContain('Your password has been changed.')
+    expect(bodyText()).toContain('Your password has been changed.')
   })
 
   it('shows a wrong current password and a mismatched confirmation inline', async () => {
@@ -246,29 +508,28 @@ describe('the account', () => {
     expect(wrapper!.text()).toContain('is incorrect')
   })
 
-  it('signs out from the menu', async () => {
+  it('signs out from the account screen', async () => {
     const logout = vi.spyOn(authApi, 'logout').mockResolvedValue()
-    vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
     const { router } = await openApp('/account')
-    await button('Sign out').trigger('click')
-    await flushPromises()
+    await click('Sign out')
     expect(logout).toHaveBeenCalled()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
   })
 
-  it('opens the phone menu', async () => {
-    await openApp('/account')
-    const toggle = wrapper!.find('button[aria-controls="mobile-menu"]')
-    await toggle.trigger('click')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
-    expect(wrapper!.find('#mobile-menu').exists()).toBe(true)
+  it('opens the account menu and signs out from it', async () => {
+    vi.spyOn(authApi, 'logout').mockResolvedValue()
+    const { router } = await openApp('/account')
+    await click('Account menu')
+    const menu = document.querySelector('[role="menu"]')!
+    expect(menu.textContent).toContain('jane@example.com')
+    await click('Sign out', menu)
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
   })
 })
 
 describe('other screens', () => {
-  it('shows a not-found page and dismissible toasts', async () => {
+  it('shows a not-found page', async () => {
     vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
-    vi.spyOn(authApi, 'logout').mockResolvedValue()
     await openApp('/no/such/page')
     expect(wrapper!.text()).toContain('Page not found')
     expect(document.title).toBe('Page not found · Ledger')

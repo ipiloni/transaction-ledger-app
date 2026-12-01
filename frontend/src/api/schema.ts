@@ -52,6 +52,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List saved recipients
+         * @description Sorted by name. At most 100 per user.
+         */
+        get: operations["list_1"];
+        put?: never;
+        /** Save a recipient */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -160,10 +181,30 @@ export interface paths {
          * List supported currencies
          * @description The currencies a transaction may use, with the decimal places each one allows. Clients should use this list instead of hard-coding one, so both sides always agree.
          */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved recipient
+         * @description Returns 404 both when the id does not exist and when it belongs to another user.
+         */
+        delete: operations["delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -250,13 +291,53 @@ export interface components {
             /** @example DE89370400440532013000 */
             counterpartyIban: string;
             /**
+             * @description The saved recipient's name when the counterparty IBAN is one of the user's recipients
+             * @example Northside Lettings
+             */
+            counterpartyName: string | null;
+            /**
              * Format: date-time
              * @example 2026-12-01T09:00:00Z
              */
             createdAt: string;
         };
-        /** @description New account credentials */
+        /** @description Counterparty to save as a recipient */
+        CreateRecipientRequest: {
+            /**
+             * @description Display name; Unicode NFC-normalized and trimmed
+             * @example Northside Lettings
+             */
+            name: string;
+            /**
+             * @description Spaces removed and upper-cased; validated like any counterparty IBAN
+             * @example GB82WEST12345698765432
+             */
+            iban: string;
+        };
+        /** @description Saved payee */
+        RecipientResponse: {
+            /**
+             * Format: uuid
+             * @example 5b0e7c2a-4d1f-4a8e-9f3c-1a2b3c4d5e6f
+             */
+            id: string;
+            /** @example Northside Lettings */
+            name: string;
+            /** @example GB82WEST12345698765432 */
+            iban: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-01T09:00:00Z
+             */
+            createdAt: string;
+        };
+        /** @description New account: holder name and credentials */
         RegisterRequest: {
+            /**
+             * @description Account holder's name; Unicode NFC-normalized and trimmed
+             * @example Jane Doe
+             */
+            fullName: string;
             /**
              * @description Trimmed and lower-cased; must be unique
              * @example jane.doe@example.com
@@ -275,6 +356,8 @@ export interface components {
              * @example 8d2f6c1a-1b3e-4f5a-9c7d-0e1f2a3b4c5d
              */
             id: string;
+            /** @example Jane Doe */
+            fullName: string;
             /** @example jane.doe@example.com */
             email: string;
             /**
@@ -348,7 +431,7 @@ export interface components {
         /** @description Uniform error body returned by every failing request */
         ErrorResponse: {
             /**
-             * @description Stable machine-readable error code. One of: VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE, UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED, TRANSACTION_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR
+             * @description Stable machine-readable error code. One of: VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE, UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED, TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR
              * @example VALIDATION_FAILED
              */
             code: string;
@@ -597,6 +680,158 @@ export interface operations {
                 };
             };
             /** @description Idempotency key reused with a different payload (IDEMPOTENCY_KEY_REUSED) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientResponse"][];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRecipientRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientResponse"];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description That IBAN is already saved (RECIPIENT_ALREADY_SAVED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 100 recipients already saved (RECIPIENT_LIMIT_REACHED) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -970,7 +1205,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -999,6 +1234,81 @@ export interface operations {
             };
             /** @description Missing, invalid or expired token (UNAUTHORIZED) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Recipient id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found or not owned by the caller (RECIPIENT_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

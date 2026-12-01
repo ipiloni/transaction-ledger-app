@@ -6,75 +6,111 @@ import { expect, test, type Page } from '@playwright/test'
  */
 
 const PASSWORD = 'harbour-lantern-7319'
+const DEMO = { email: 'ignacio.piloni@hotmail.com', password: 'Ledger-Demo-2026' }
 const uniqueEmail = (label: string) => `e2e-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`
 
-async function register(page: Page, email: string, password = PASSWORD) {
+async function register(page: Page, email: string, password = PASSWORD, fullName = 'Ana Torres') {
   await page.goto('/register')
+  await page.getByLabel('Full name').fill(fullName)
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()
 }
 
-async function recordTransaction(page: Page, values: { incoming?: boolean; amount: string; description: string; iban: string }) {
-  await page.getByRole('button', { name: 'New transaction' }).click()
-  const dialog = page.getByRole('dialog', { name: 'New transaction' })
-  if (values.incoming) await dialog.getByText('Incoming', { exact: true }).click()
-  await dialog.getByLabel('Amount').fill(values.amount)
-  await dialog.getByLabel('Description').fill(values.description)
-  await dialog.getByLabel('Counterparty IBAN').fill(values.iban)
+async function signIn(page: Page, email: string, password: string) {
+  await page.goto('/login')
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+const isPhone = (page: Page) => page.viewportSize()!.width < 1024
+
+/** The top bar's button on desktop, the round button of the bottom bar on phones and tablets. */
+async function openNewTransaction(page: Page) {
+  await page.getByRole('button', { name: 'New transaction' }).filter({ visible: true }).first().click()
+  return page.getByRole('dialog', { name: 'New transaction' })
+}
+
+interface Entry {
+  iban: string
+  amount: string
+  description: string
+  received?: boolean
+  currency?: string
+  saveAs?: string
+}
+
+async function record(page: Page, entry: Entry) {
+  const dialog = await openNewTransaction(page)
+  await dialog.getByLabel('Name or IBAN').fill(entry.iban)
+  if (entry.saveAs) {
+    await dialog.getByLabel('Save to my recipients').check()
+    await dialog.getByLabel('Recipient name').fill(entry.saveAs)
+  }
+  await dialog.getByRole('button', { name: 'Continue' }).click()
+  if (entry.received) await dialog.getByText('I received', { exact: true }).click()
+  if (entry.currency) await dialog.getByLabel('Currency').selectOption(entry.currency)
+  await dialog.getByLabel('Amount', { exact: true }).fill(entry.amount)
+  await dialog.getByRole('button', { name: 'Continue' }).click()
+  await dialog.getByLabel('Description').fill(entry.description)
   await dialog.getByRole('button', { name: 'Record transaction' }).click()
+  await expect(dialog.getByText('Transaction recorded')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(dialog).toBeHidden()
 }
 
-/** The visible table on desktop, the card list on phones: both list the same rows. */
-const rowsText = (page: Page) => page.locator('main').getByText(/Monthly rent|Salary|Coffee/).filter({ visible: true })
+/** Desktop shows the table, phones the card list: both list the same rows. */
+const rowsText = (page: Page) => page.locator('main').getByText(/^(Flat rent|Salary|Train ticket)/).filter({ visible: true })
 
 test('a new user registers: a common password is refused inline, a good one gets in', async ({ page }) => {
-  const email = uniqueEmail('register')
-  await register(page, email, 'qwerty123456')
+  await register(page, uniqueEmail('register'), 'qwerty123456')
   await expect(page.getByText('is too common, choose another one')).toBeVisible()
   await expect(page).toHaveURL(/\/register/)
 
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
-  await expect(page.getByText('No transactions yet.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible()
+  await expect(page.getByText('No transactions yet.').filter({ visible: true })).toBeVisible()
 })
 
 test('records transactions that appear without a reload, then sorts, filters and pages', async ({ page }) => {
   await register(page, uniqueEmail('ledger'))
-  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
-  const navigations: string[] = []
-  page.on('framenavigated', (frame) => frame === page.mainFrame() && navigations.push(frame.url()))
+  await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible()
+  await page.goto('/activity')
+  // A marker on window survives client-side updates but not a page load.
+  await page.evaluate(() => Object.assign(window, { e2eMarker: true }))
 
   // Client-side validation mirrors the backend before anything is sent.
-  await page.getByRole('button', { name: 'New transaction' }).click()
-  const dialog = page.getByRole('dialog', { name: 'New transaction' })
-  await dialog.getByLabel('Amount').fill('10.555')
-  await dialog.getByLabel('Counterparty IBAN').fill('DE88370400440532013000')
-  await dialog.getByRole('button', { name: 'Record transaction' }).click()
-  await expect(dialog.getByText('must have at most 2 decimal places')).toBeVisible()
-  await expect(dialog.getByText('must be a valid IBAN')).toBeVisible()
+  const dialog = await openNewTransaction(page)
+  await dialog.getByLabel('Name or IBAN').fill('DE88370400440532013000')
+  await expect(dialog.getByText('the format or the check digits are not valid')).toBeVisible()
+  await dialog.getByLabel('Name or IBAN').fill('DE89 3704 0044 0532 0130 00')
+  await dialog.getByRole('button', { name: 'Continue' }).click()
+  await dialog.getByLabel('Amount', { exact: true }).fill('10.555')
+  await dialog.getByRole('button', { name: 'Continue' }).click()
+  await expect(dialog.getByText('Amount must have at most 2 decimal places')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 
-  await recordTransaction(page, { amount: '1250', description: 'Monthly rent', iban: 'DE89 3704 0044 0532 0130 00' })
-  await recordTransaction(page, { incoming: true, amount: '3480.00', description: 'Salary', iban: 'GB82WEST12345698765432' })
-  await recordTransaction(page, { amount: '3,20', description: 'Coffee', iban: 'NL91ABNA0417164300' })
+  await record(page, { iban: 'GB82 WEST 1234 5698 7654 32', amount: '1250', description: 'Flat rent', saveAs: 'Northside Lettings' })
+  await record(page, { iban: 'DE89370400440532013000', amount: '3480.00', description: 'Salary', received: true })
+  await record(page, { iban: 'NL91ABNA0417164300', amount: '9800', currency: 'JPY', description: 'Train ticket' })
 
   await expect(page.getByText('3 transactions in total')).toBeVisible()
   await expect(page.getByText('+3,480.00').filter({ visible: true })).toBeVisible()
   await expect(page.getByText('−1,250.00').filter({ visible: true })).toBeVisible()
-  expect(navigations.filter((url) => !url.includes('/register'))).toHaveLength(0) // no full page load
+  await expect(page.getByText('Sent to Northside Lettings').filter({ visible: true })).toBeVisible()
+  expect(await page.evaluate(() => 'e2eMarker' in window)).toBe(true) // no full page load
 
   // Newest first by default; sorting by amount is done by the server and kept in the URL.
-  await expect(rowsText(page).first()).toHaveText('Coffee')
+  await expect(rowsText(page).first()).toHaveText('Train ticket')
   const amountSort = page.viewportSize()!.width >= 768
     ? page.getByRole('columnheader', { name: 'Amount' }).getByRole('button')
     : page.getByRole('group', { name: 'Sort by' }).getByRole('button', { name: /Amount/ })
   await amountSort.click()
   await expect(page).toHaveURL(/sort=amount%2Cdesc|sort=amount,desc/)
-  await expect(rowsText(page).first()).toHaveText('Salary')
+  await expect(rowsText(page).first()).toHaveText('Train ticket') // 9800 JPY is the largest figure
 
   // A date range in the past has nothing; clearing it brings the rows back.
   await page.getByLabel('From').fill('2020-01-01')
@@ -84,19 +120,24 @@ test('records transactions that appear without a reload, then sorts, filters and
   await page.getByRole('button', { name: 'Clear dates' }).click()
   await expect(page.getByText('3 transactions in total')).toBeVisible()
 
-  // Paging with one row per page is not offered (10 minimum), so check the controls state instead.
   await expect(page.getByText('1–3 of 3')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
 
   // The state survives a reload because it lives in the URL and the session in the cookie.
   await page.reload()
-  await expect(rowsText(page).first()).toHaveText('Salary')
+  await expect(rowsText(page).first()).toHaveText('Train ticket')
+
+  // The saved recipient is ready for the next transaction, from Recipients or from Home.
+  await page.goto('/recipients')
+  await expect(page.getByText('Northside Lettings').filter({ visible: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Record' }).filter({ visible: true }).first().click()
+  await expect(page.getByRole('dialog', { name: 'New transaction' }).getByText('Step 2 of 3')).toBeVisible()
 })
 
 test('changes the password, signs out, and guards private pages', async ({ page, context }) => {
   const email = uniqueEmail('account')
   await register(page, email)
-  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible()
 
   // The session token is never readable by JavaScript.
   const session = (await context.cookies()).find((cookie) => cookie.name === '__Host-ledger_session')
@@ -114,8 +155,12 @@ test('changes the password, signs out, and guards private pages', async ({ page,
   await page.getByRole('button', { name: 'Change password' }).click()
   await expect(page.getByText('Your password has been changed.')).toBeVisible()
 
-  if (page.viewportSize()!.width < 640) await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  if (isPhone(page)) {
+    await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).click()
+  } else {
+    await page.getByRole('button', { name: 'Account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  }
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 
   await page.goto('/account')
@@ -125,16 +170,30 @@ test('changes the password, signs out, and guards private pages', async ({ page,
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByText('Invalid email or password')).toBeVisible()
-
   await page.getByLabel('Password', { exact: true }).fill('quiet-orchard-5512')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
 })
 
-test('the layout never scrolls sideways', async ({ page }) => {
+test('the demo account is ready with recipients and a history', async ({ page }) => {
+  await signIn(page, DEMO.email, DEMO.password)
+  await expect(page.getByRole('heading', { name: 'Hi, Ignacio' })).toBeVisible()
+  await expect(page.getByText('Received from Acme Studio').filter({ visible: true }).first()).toBeVisible()
+  await page.goto('/recipients')
+  await expect(page.getByText('Pulse Gym').filter({ visible: true })).toBeVisible()
+})
+
+test('no screen scrolls sideways, and phones get the bottom bar', async ({ page }) => {
   await register(page, uniqueEmail('layout'))
-  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
-  await recordTransaction(page, { amount: '18.40', description: 'Coffee', iban: 'FR1420041010050500013M02606' })
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-  expect(overflow).toBeLessThanOrEqual(0)
+  await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible()
+  await record(page, { iban: 'FR1420041010050500013M02606', amount: '18.40', description: 'Coffee beans', saveAs: 'Café Lumière' })
+  for (const path of ['/', '/activity', '/recipients', '/account']) {
+    await page.goto(path)
+    await expect(page.locator('main h1')).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, path).toBeLessThanOrEqual(0)
+  }
+  const bottomBar = page.getByRole('navigation', { name: 'Main' }).filter({ has: page.getByRole('button', { name: 'New transaction' }) })
+  if (isPhone(page)) await expect(bottomBar).toBeVisible()
+  else await expect(bottomBar).toBeHidden()
 })

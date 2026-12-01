@@ -7,6 +7,7 @@ export type FieldRule<T extends Values> = (value: string, values: T) => string |
 /** Backend codes that belong to one field even though their message is not "field: message". */
 const CODE_TO_FIELD: Record<string, string> = {
   EMAIL_ALREADY_REGISTERED: 'email',
+  RECIPIENT_ALREADY_SAVED: 'iban',
 }
 
 /**

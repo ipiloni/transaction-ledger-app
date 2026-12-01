@@ -19,6 +19,8 @@ export interface Column {
   hideOnCard?: boolean
   /** Shown as the card's heading on phones instead of as a labelled line. */
   cardTitle?: boolean
+  /** Shown on phones at the right of the card's heading (an amount, an action), like a list row. */
+  cardAside?: boolean
 }
 
 export interface SortState {
@@ -165,14 +167,21 @@ const alignClass = (column: Column) => (column.align === 'right' ? 'text-right' 
             class="border-t border-rule px-4 py-3"
             :class="highlight?.has(row[rowKey]) && 'bg-tint/40'"
           >
-            <template v-for="column in columns" :key="column.key">
-              <div v-if="column.cardTitle" class="mb-1 font-medium">
-                <slot :name="`cell-${column.key}`" :row="row">{{ row[column.key] }}</slot>
-              </div>
-            </template>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <div class="flex items-start justify-between gap-4">
               <template v-for="column in columns" :key="column.key">
-                <template v-if="!column.cardTitle && !column.hideOnCard">
+                <div v-if="column.cardTitle" class="min-w-0 font-medium">
+                  <slot :name="`cell-${column.key}`" :row="row">{{ row[column.key] }}</slot>
+                </div>
+              </template>
+              <template v-for="column in columns" :key="column.key">
+                <div v-if="column.cardAside" class="shrink-0 text-right">
+                  <slot :name="`cell-${column.key}`" :row="row">{{ row[column.key] }}</slot>
+                </div>
+              </template>
+            </div>
+            <dl v-if="columns.some((column) => !column.cardTitle && !column.cardAside && !column.hideOnCard)" class="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <template v-for="column in columns" :key="column.key">
+                <template v-if="!column.cardTitle && !column.cardAside && !column.hideOnCard">
                   <dt class="text-xs leading-5 text-muted">{{ column.label }}</dt>
                   <dd class="min-w-0 text-right">
                     <slot :name="`cell-${column.key}`" :row="row">{{ row[column.key] }}</slot>

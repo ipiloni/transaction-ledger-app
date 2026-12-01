@@ -1,104 +1,124 @@
 <script setup lang="ts">
 /**
- * The signed-in shell: a 48px top bar on the page ground over a centred column (no sidebar: the
- * product has two destinations). The bar's content shares the column's edges. On phones the links
- * fold into a menu sheet.
+ * The signed-in shell.
+ * - Desktop (1024px and up): a top bar with the screens (icon and label on one centred row), the one
+ *   primary action "New transaction" and the account menu.
+ * - Phone and tablet: a slim top bar, and a bottom tab bar like a banking app, with "New" as the round
+ *   button in its centre and the screens on either side. The page leaves room for it, so it never
+ *   covers content.
  */
-import { ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
+import NewTransactionDialog from '@/components/record/NewTransactionDialog.vue'
 import BrandMark from '@/components/BrandMark.vue'
-import { useAuth } from '@/stores/auth'
-import { useToasts } from '@/stores/toasts'
+import AppIcon, { type IconName } from '@/components/ui/AppIcon.vue'
+import AccountMenu from '@/layouts/AccountMenu.vue'
+import { useNewTransaction } from '@/stores/newTransaction'
 
-const auth = useAuth()
-const toasts = useToasts()
-const router = useRouter()
-const route = useRoute()
-const menuOpen = ref(false)
-const signingOut = ref(false)
+const newTransaction = useNewTransaction()
 
-const links = [
-  { name: 'transactions', label: 'Transactions' },
-  { name: 'account', label: 'Account' },
-] as const
-
-watch(() => route.fullPath, () => (menuOpen.value = false))
-
-async function signOut() {
-  signingOut.value = true
-  try {
-    await auth.logout()
-    toasts.info('You have signed out.')
-  } finally {
-    signingOut.value = false
-    await router.push({ name: 'login' })
-  }
+interface NavLink {
+  name: string
+  label: string
+  icon: IconName
 }
+
+const links: NavLink[] = [
+  { name: 'home', label: 'Home', icon: 'home' },
+  { name: 'activity', label: 'Activity', icon: 'activity' },
+  { name: 'recipients', label: 'Recipients', icon: 'recipients' },
+  { name: 'account', label: 'Account', icon: 'account' },
+]
+const [home, activity, recipients, account] = links as [NavLink, NavLink, NavLink, NavLink]
 </script>
 
 <template>
   <div class="min-h-dvh">
-    <header class="sticky top-0 z-30 border-b border-line bg-ground/95">
-      <div class="mx-auto flex h-12 max-w-[1152px] items-center justify-between gap-6 px-4 sm:px-6">
+    <header class="sticky top-0 z-30 border-b border-line bg-ground/95 backdrop-blur-sm">
+      <div class="mx-auto flex h-14 max-w-[1152px] items-center justify-between gap-6 px-5 sm:px-6 lg:h-16">
         <div class="flex items-center gap-8">
-          <RouterLink :to="{ name: 'transactions' }" class="rounded-control" aria-label="Ledger, transactions">
+          <RouterLink :to="{ name: 'home' }" class="rounded-control" aria-label="Ledger, home">
             <BrandMark />
           </RouterLink>
-          <nav class="hidden items-center gap-1 sm:flex" aria-label="Main">
+          <nav class="hidden items-center gap-1 lg:flex" aria-label="Main">
             <RouterLink
               v-for="link in links"
               :key="link.name"
               :to="{ name: link.name }"
-              class="rounded-control px-3 py-1.5 font-medium text-muted transition-colors duration-(--duration-fast) hover:text-ink"
-              active-class="bg-tint/60 !text-ink"
+              class="flex h-9 items-center gap-2 rounded-control px-3 font-medium text-muted transition-colors duration-(--duration-fast) hover:text-ink"
+              exact-active-class="bg-ink/5 !text-ink"
             >
-              {{ link.label }}
+              <AppIcon :name="link.icon" :size="18" />
+              <span>{{ link.label }}</span>
             </RouterLink>
           </nav>
         </div>
-        <div class="hidden items-center gap-4 sm:flex">
-          <span class="max-w-64 truncate text-muted" :title="auth.user?.email">{{ auth.user?.email }}</span>
+        <div class="flex items-center gap-3">
           <button
             type="button"
-            class="rounded-control px-3 py-1.5 font-medium transition-colors duration-(--duration-fast) hover:bg-hover disabled:opacity-60"
-            :disabled="signingOut"
-            @click="signOut"
+            class="hidden h-9 items-center gap-2 rounded-control bg-primary px-4 font-medium text-primary-ink transition-colors duration-(--duration-fast) hover:bg-primary-hover active:scale-[0.98] lg:flex"
+            @click="newTransaction.open()"
           >
-            Sign out
+            <AppIcon name="plus" :size="18" />
+            <span>New transaction</span>
           </button>
+          <AccountMenu />
         </div>
-        <button
-          type="button"
-          class="-mr-2 rounded-control p-2 sm:hidden"
-          :aria-expanded="menuOpen"
-          aria-controls="mobile-menu"
-          :aria-label="menuOpen ? 'Close menu' : 'Open menu'"
-          @click="menuOpen = !menuOpen"
-        >
-          <svg viewBox="0 0 20 20" class="size-5" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path v-if="!menuOpen" d="M3 6h14M3 10h14M3 14h14" stroke-linecap="round" />
-            <path v-else d="M5 5l10 10M15 5L5 15" stroke-linecap="round" />
-          </svg>
-        </button>
       </div>
-      <Transition name="rise">
-        <nav v-if="menuOpen" id="mobile-menu" class="border-t border-line bg-surface px-4 pb-4 sm:hidden" aria-label="Main">
-          <RouterLink
-            v-for="link in links"
-            :key="link.name"
-            :to="{ name: link.name }"
-            class="flex h-11 items-center border-b border-rule font-medium"
-            active-class="text-primary"
-          >
-            {{ link.label }}
-          </RouterLink>
-          <p class="mt-3 truncate text-muted">{{ auth.user?.email }}</p>
-          <button type="button" class="mt-2 flex h-11 items-center font-medium" :disabled="signingOut" @click="signOut">Sign out</button>
-        </nav>
-      </Transition>
     </header>
-    <main class="mx-auto max-w-[1152px] px-4 pt-8 pb-16 sm:px-6">
+
+    <main class="mx-auto max-w-[1152px] px-5 pt-6 pb-32 sm:px-6 lg:pt-8 lg:pb-16">
       <slot />
     </main>
+
+    <nav
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
+      aria-label="Main"
+    >
+      <div class="mx-auto grid h-16 max-w-xl grid-cols-5 items-stretch px-2">
+        <RouterLink
+          v-for="link in [home, activity]"
+          :key="link.name"
+          :to="{ name: link.name }"
+          class="tab"
+          exact-active-class="tab-active"
+        >
+          <AppIcon :name="link.icon" :size="22" />
+          <span>{{ link.label }}</span>
+        </RouterLink>
+        <div class="flex justify-center">
+          <button type="button" class="tab -mt-5" aria-label="New transaction" @click="newTransaction.open()">
+            <span
+              class="grid size-14 place-items-center rounded-full bg-primary text-primary-ink shadow-float ring-4 ring-surface transition-transform duration-(--duration-fast) active:scale-95"
+            >
+              <AppIcon name="plus" :size="26" :stroke-width="2" />
+            </span>
+            <span class="text-ink">New</span>
+          </button>
+        </div>
+        <RouterLink
+          v-for="link in [recipients, account]"
+          :key="link.name"
+          :to="{ name: link.name }"
+          class="tab"
+          exact-active-class="tab-active"
+        >
+          <AppIcon :name="link.icon" :size="22" />
+          <span>{{ link.label }}</span>
+        </RouterLink>
+      </div>
+    </nav>
+
+    <NewTransactionDialog />
   </div>
 </template>
+
+<style scoped>
+@reference '@/styles/theme.css';
+
+.tab {
+  @apply flex flex-col items-center justify-center gap-1 text-[11px] leading-none font-medium text-muted transition-colors duration-(--duration-fast);
+}
+.tab-active {
+  @apply text-ink;
+}
+</style>

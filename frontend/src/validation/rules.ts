@@ -12,7 +12,9 @@ const FREE_TEXT = /^[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]*$/u
 const CONTROL_CHARS = /\p{Cc}/u
 const IBAN_FORMAT = /^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/
 const DECIMAL = /^\d+(\.\d+)?$/
+const PERSON_NAME = /^\p{L}[\p{L}\p{M}\p{Zs}'.-]*$/u
 
+export const NAME_MAX = 100
 export const PASSWORD_MIN = 12
 export const PASSWORD_MAX = 72
 export const DESCRIPTION_MAX = 255
@@ -110,3 +112,19 @@ export function hasValidChecksum(normalizedIban: string): boolean {
 /** Both dates are optional; when both are set, `from` must not be after `to` (both inclusive). */
 export const dateRange = (from: string, to: string): string | null =>
   from && to && from > to ? "'From' must not be after 'To'" : null
+
+/** Account holder's name, as the backend checks it at registration. */
+export const fullName: Rule = (value) => {
+  const text = normalizeText(value)
+  if (text === '') return 'is required'
+  if (text.length < 2 || text.length > NAME_MAX) return `must be between 2 and ${NAME_MAX} characters`
+  return PERSON_NAME.test(text) ? null : 'must contain only letters, spaces, apostrophes, dots and hyphens'
+}
+
+/** A saved recipient's display name (free text, like a description, but shorter). */
+export const recipientName: Rule = (value) => {
+  const text = normalizeText(value)
+  if (text === '') return 'is required'
+  if (text.length > NAME_MAX) return `must be at most ${NAME_MAX} characters`
+  return FREE_TEXT.test(text) ? null : 'contains unsupported characters'
+}

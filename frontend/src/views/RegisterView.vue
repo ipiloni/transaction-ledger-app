@@ -9,7 +9,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue'
 import { safeRedirect } from '@/router'
 import { useAuth } from '@/stores/auth'
 import { useToasts } from '@/stores/toasts'
-import { email, newPassword } from '@/validation/rules'
+import { email, fullName, newPassword, normalizeText } from '@/validation/rules'
 
 const auth = useAuth()
 const toasts = useToasts()
@@ -17,12 +17,12 @@ const route = useRoute()
 const router = useRouter()
 
 const form = useForm(
-  { email: '', password: '' },
-  { email, password: (value, values) => newPassword(values.email)(value) },
+  { fullName: '', email: '', password: '' },
+  { fullName, email, password: (value, values) => newPassword(values.email)(value) },
 )
 
 async function onSubmit() {
-  const ok = await form.submit(() => auth.register(form.values.email, form.values.password))
+  const ok = await form.submit(() => auth.register(normalizeText(form.values.fullName), form.values.email, form.values.password))
   if (ok) {
     toasts.success('Your account is ready.')
     await router.replace(safeRedirect(route.query.redirect))
@@ -33,6 +33,13 @@ async function onSubmit() {
 <template>
   <AuthLayout title="Create your account" subtitle="One account, one private ledger.">
     <form class="space-y-4" novalidate @submit.prevent="onSubmit">
+      <BaseInput
+        v-model="form.values.fullName"
+        label="Full name"
+        autocomplete="name"
+        :error="form.errors.fullName"
+        @blur="form.validateField('fullName')"
+      />
       <BaseInput
         v-model="form.values.email"
         label="Email"

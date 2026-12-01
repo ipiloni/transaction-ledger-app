@@ -10,6 +10,7 @@ export type Direction = Schemas['CreateTransactionRequest']['direction']
 export type Transaction = WithExactAmount<Schemas['TransactionResponse']>
 export type User = Required<Schemas['UserResponse']>
 export type Currency = Required<Schemas['CurrencyResponse']>
+export type Recipient = Required<Schemas['RecipientResponse']>
 
 export interface Page<T> {
   content: T[]

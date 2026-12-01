@@ -93,12 +93,11 @@ export function useTransactions() {
     return router.replace({ query: queryFromView(next) })
   }
 
-  /** After recording a transaction: show the newest first so it is visible, and mark it. */
-  async function showCreated(transaction: Transaction) {
-    freshIds.value = new Set([transaction.id])
-    const target = { ...DEFAULTS, size: view.value.size }
-    if (JSON.stringify(queryFromView(target)) === JSON.stringify(queryFromView(view.value))) await load()
-    else await router.replace({ query: queryFromView(target) })
+  /** After money moved: reload the current view and mark the rows that were not there before. */
+  async function reloadMarkingNew() {
+    const before = new Set((data.value?.content ?? []).map((row) => row.id))
+    await load()
+    freshIds.value = new Set((data.value?.content ?? []).map((row) => row.id).filter((id) => !before.has(id)))
   }
 
   // React to the URL only while this screen is shown: leaving it changes the query too, and that
@@ -112,5 +111,5 @@ export function useTransactions() {
     { immediate: true },
   )
 
-  return { view, data, loading, error, load, update, showCreated, freshIds }
+  return { view, data, loading, error, load, update, reloadMarkingNew, freshIds }
 }

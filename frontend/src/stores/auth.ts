@@ -34,10 +34,11 @@ export const useAuth = defineStore('auth', () => {
     loaded = Promise.resolve()
   }
 
-  async function register(email: string, password: string) {
-    await authApi.register(email, password)
+  async function register(fullName: string, email: string, password: string) {
+    await authApi.register(fullName, email, password)
     await login(email, password)
   }
+
 
   async function logout() {
     try {

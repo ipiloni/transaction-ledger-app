@@ -6,7 +6,12 @@ import { authGuard, safeRedirect } from '@/router'
 import { useAuth } from './auth'
 import { useToasts } from './toasts'
 
-const jane = { id: '1', email: 'jane@example.com', createdAt: '2026-12-01T09:00:00Z' }
+const jane = {
+  id: '1',
+  fullName: 'Jane Doe',
+  email: 'jane@example.com',
+  createdAt: '2026-12-01T09:00:00Z',
+}
 const route = (meta: object, fullPath = '/') => ({ meta, fullPath }) as never
 
 beforeEach(() => {
@@ -41,8 +46,8 @@ describe('auth store', () => {
     const logout = vi.spyOn(authApi, 'logout').mockResolvedValue()
     const auth = useAuth()
 
-    await auth.register('jane@example.com', 'secret-passphrase')
-    expect(register).toHaveBeenCalled()
+    await auth.register('Jane Doe', 'jane@example.com', 'secret-passphrase')
+    expect(register).toHaveBeenCalledWith('Jane Doe', 'jane@example.com', 'secret-passphrase')
     expect(login).toHaveBeenCalledWith('jane@example.com', 'secret-passphrase')
     expect(auth.user).toEqual(jane)
 
@@ -69,7 +74,7 @@ describe('router guard', () => {
 
   it('keeps signed-in users away from the login page', async () => {
     vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
-    expect(await authGuard(route({ guestOnly: true }))).toEqual({ name: 'transactions' })
+    expect(await authGuard(route({ guestOnly: true }))).toEqual({ name: 'home' })
     expect(await authGuard(route({ requiresAuth: true }))).toBe(true)
   })
 

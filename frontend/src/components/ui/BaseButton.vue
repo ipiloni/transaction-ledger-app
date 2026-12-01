@@ -17,9 +17,9 @@ withDefaults(
     :type="type"
     :disabled="disabled || loading"
     :aria-busy="loading || undefined"
-    class="relative inline-flex h-9 items-center justify-center gap-2 rounded-control px-4 text-sm font-medium whitespace-nowrap select-none transition-[background-color,border-color,color,transform] duration-(--duration-fast) ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
+    class="relative inline-flex items-center justify-center gap-2 rounded-control px-4 text-sm font-medium whitespace-nowrap select-none transition-[background-color,border-color,color,transform] duration-(--duration-fast) ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100"
     :class="[
-      block && 'w-full',
+      block ? 'h-11 w-full sm:h-9' : 'h-9',
       variant === 'primary' && 'bg-primary text-primary-ink hover:bg-primary-hover',
       variant === 'secondary' && 'border border-control bg-surface text-ink hover:bg-hover',
       variant === 'ghost' && 'text-ink hover:bg-hover',

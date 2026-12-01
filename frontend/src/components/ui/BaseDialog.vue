@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * Modal dialog: centred on wide screens, a bottom sheet on phones. Traps focus while open, closes on
+ * Modal dialog: centred on wide screens, a bottom sheet on phones (`tall` makes the sheet take most of
+ * the screen, for multi-step flows that should not jump in height). Traps focus while open, closes on
  * Escape or a click on the backdrop, locks page scroll and returns focus to whatever opened it.
  */
 import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
-const props = defineProps<{ title: string; description?: string }>()
+const props = defineProps<{ title: string; description?: string; tall?: boolean }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const panel = ref<HTMLElement | null>(null)
@@ -17,6 +18,12 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 function focusables(): HTMLElement[] {
   return panel.value ? Array.from(panel.value.querySelectorAll<HTMLElement>(FOCUSABLE)) : []
+}
+
+/** The field marked autofocus, else the first control of the content (not the header's close button). */
+function initialFocus(): HTMLElement | undefined {
+  const items = focusables()
+  return items.find((item) => item.hasAttribute('autofocus')) ?? items.find((item) => !item.dataset.dialogClose) ?? items[0]
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -46,7 +53,7 @@ watch(
       opener = document.activeElement as HTMLElement | null
       document.body.style.overflow = 'hidden'
       await nextTick()
-      focusables()[0]?.focus()
+      initialFocus()?.focus()
     } else {
       document.body.style.overflow = ''
       opener?.focus()
@@ -79,7 +86,8 @@ defineExpose({ props })
           aria-modal="true"
           :aria-labelledby="titleId"
           :aria-describedby="description ? descriptionId : undefined"
-          class="pointer-events-auto max-h-[92dvh] w-full overflow-y-auto rounded-t-card bg-surface p-6 shadow-float sm:max-w-lg sm:rounded-card"
+          class="pointer-events-auto flex max-h-[92dvh] w-full flex-col overflow-y-auto overflow-x-hidden rounded-t-card bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-float sm:max-w-lg sm:rounded-card"
+          :class="tall && 'min-h-[80dvh] sm:min-h-0'"
         >
           <header class="mb-6 flex items-start justify-between gap-4">
             <div>
@@ -90,6 +98,7 @@ defineExpose({ props })
               type="button"
               class="-m-2 rounded-control p-2 text-muted transition-colors duration-(--duration-fast) hover:bg-hover hover:text-ink"
               aria-label="Close"
+              data-dialog-close="true"
               @click="open = false"
             >
               <svg viewBox="0 0 16 16" class="size-4" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -97,7 +106,9 @@ defineExpose({ props })
               </svg>
             </button>
           </header>
-          <slot />
+          <div class="flex flex-1 flex-col">
+            <slot />
+          </div>
         </section>
       </div>
     </Transition>

@@ -15,6 +15,13 @@ export function formatAmount(amount: string): string {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`
 }
 
+/** "50" or "50.5" EUR → "€50.00" / "€50.50": user input shown as money, padded to the currency's decimals. */
+export function formatMoney(amount: string, currency: string, minorUnits = 2): string {
+  const [integer = '0', fraction = ''] = amount.split('.')
+  const digits = minorUnits === 0 ? integer : `${integer}.${fraction.padEnd(minorUnits, '0')}`
+  return `${currency === 'EUR' ? '€' : `${currency} `}${formatAmount(digits)}`
+}
+
 /** IBANs are read and compared in groups of four. */
 export const groupIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, '$1 ')
 
