@@ -1,0 +1,123 @@
+/*
+ * THE theme file. Every colour, font, radius, shadow and motion value of the UI lives here.
+ * Components only use these tokens (through Tailwind utilities such as bg-primary, text-ink,
+ * border-line, rounded-card), so changing a value below restyles the whole app.
+ *
+ * Palette: white, sky and intense blue, with near-black ink for text. Every other shade is derived
+ * from those four with color-mix(), so editing the four brand values is enough.
+ */
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+@theme {
+  /* ---- Brand palette (edit these four) ---------------------------------------------------- */
+  --color-surface: #ffffff;          /* cards, inputs, dialogs */
+  --color-sky: #c6d7ff;              /* soft brand tint */
+  --color-primary: #3c32f9;          /* the one action per screen, focus, and incoming money */
+  --color-ink: #0b0b12;              /* text */
+
+  /* ---- Derived shades ---------------------------------------------------------------------- */
+  --color-ground: color-mix(in oklab, var(--color-sky) 18%, var(--color-surface));  /* page ground */
+  --color-tint: color-mix(in oklab, var(--color-sky) 45%, var(--color-surface));    /* selected, chips */
+  --color-primary-hover: color-mix(in oklab, var(--color-primary) 86%, var(--color-ink));
+  --color-primary-ink: var(--color-surface);                                        /* text on primary */
+  --color-muted: color-mix(in oklab, var(--color-ink) 64%, var(--color-surface));   /* secondary text, >= 4.5:1 */
+  --color-line: color-mix(in oklab, var(--color-ink) 10%, var(--color-surface));    /* card and table edges */
+  --color-rule: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));     /* row rules */
+  --color-control: color-mix(in oklab, var(--color-ink) 24%, var(--color-surface)); /* input borders */
+  --color-hover: color-mix(in oklab, var(--color-sky) 22%, var(--color-surface));   /* row and ghost hover */
+
+  /* ---- Status (text >= 4.5:1, pills as pale pairs) ----------------------------------------- */
+  --color-positive: #247b50;
+  --color-positive-bg: #dcfae5;
+  --color-positive-ink: #04250e;
+  --color-negative: #c4242a;
+  --color-negative-bg: #ffedea;
+  --color-negative-ink: #831c1e;
+  --color-notice-bg: #fffbeb;
+  --color-notice-ink: #92400e;
+
+  /* ---- Type --------------------------------------------------------------------------------- */
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;  /* IBANs and IDs only */
+
+  /* ---- Shape ---------------------------------------------------------------------------------- */
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-chip: 4px;
+  --shadow-float: 0 12px 32px rgb(11 11 18 / 0.14), 0 2px 6px rgb(11 11 18 / 0.06);  /* dialogs, toasts only */
+
+  /* ---- Motion --------------------------------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 280ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-sky);
+  }
+}
+
+@layer utilities {
+  /* Money, counts and dates line up digit for digit. */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---- Shared transitions (used by <Transition name="...">) ------------------------------------ */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.rise-enter-active,
+.rise-leave-active {
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+}
+.rise-enter-from,
+.rise-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.row-enter-active {
+  transition:
+    opacity var(--duration-slow) var(--ease-out),
+    background-color 1200ms var(--ease-out);
+}
+.row-enter-from {
+  opacity: 0;
+  background-color: var(--color-tint);
+}

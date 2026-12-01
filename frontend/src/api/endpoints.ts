@@ -1,0 +1,44 @@
+import { jsonWithExactAmount, request } from './client'
+import type { Currency, NewTransaction, Page, Transaction, TransactionQuery, User } from './types'
+
+/** Every backend call the frontend makes, one function each. Components never call fetch directly. */
+
+export const authApi = {
+  register: (email: string, password: string) =>
+    request<User>('POST', '/auth/register', { body: JSON.stringify({ email, password }) }),
+
+  /** Sets the HttpOnly session cookie; the token in the body is for API clients and is ignored here. */
+  login: async (email: string, password: string): Promise<void> => {
+    await request('POST', '/auth/login', { body: JSON.stringify({ email, password }), expectUnauthorized: true })
+  },
+
+  logout: () => request<void>('POST', '/auth/logout', { expectUnauthorized: true }),
+}
+
+export const usersApi = {
+  me: () => request<User>('GET', '/users/me'),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('PUT', '/users/me/password', { body: JSON.stringify({ currentPassword, newPassword }) }),
+}
+
+export const transactionsApi = {
+  list: (query: TransactionQuery) =>
+    request<Page<Transaction>>('GET', '/transactions', { query: { ...query } }),
+
+  /**
+   * The same Idempotency-Key on a retry (double click, flaky network) returns the original
+   * transaction instead of recording it twice.
+   */
+  create: (transaction: NewTransaction, idempotencyKey: string) => {
+    const { amount, ...rest } = transaction
+    return request<Transaction>('POST', '/transactions', {
+      body: jsonWithExactAmount(rest, amount),
+      headers: { 'Idempotency-Key': idempotencyKey },
+    })
+  },
+}
+
+export const currenciesApi = {
+  list: () => request<Currency[]>('GET', '/currencies'),
+}

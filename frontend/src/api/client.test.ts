@@ -1,0 +1,109 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, fieldErrorsOf, jsonWithExactAmount, readJson, request, setUnauthorizedHandler } from './client'
+
+function mockFetch(status: number, body = '', headers: Record<string, string> = {}) {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(status === 204 ? null : body, { status, headers }))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.cookie = 'XSRF-TOKEN=; max-age=0'
+  setUnauthorizedHandler(() => {})
+})
+
+describe('exact amounts', () => {
+  it('reads amounts as their exact text instead of doubles', () => {
+    const page = readJson<{ content: { amount: string }[] }>('{"content":[{"amount":999999999999999.99},{"amount":1000}]}')
+    expect(page.content.map((row) => row.amount)).toEqual(['999999999999999.99', '1000'])
+  })
+
+  it('sends the typed digits unquoted', () => {
+    expect(jsonWithExactAmount({ currency: 'EUR' }, '999999999999999.99')).toBe('{"currency":"EUR","amount":999999999999999.99}')
+  })
+
+  it('refuses an unvalidated amount', () => {
+    expect(() => jsonWithExactAmount({}, '1e3')).toThrow()
+    expect(() => jsonWithExactAmount({}, '"1"}')).toThrow()
+  })
+
+  it('handles an empty body', () => {
+    expect(readJson('')).toBeUndefined()
+  })
+})
+
+describe('field errors', () => {
+  it('splits the backend validation message per field', () => {
+    expect(fieldErrorsOf('amount: must be greater than 0; currency: is invalid')).toEqual({
+      amount: 'must be greater than 0',
+      currency: 'is invalid',
+    })
+  })
+  it('ignores messages that are not about a field', () => {
+    expect(fieldErrorsOf('Invalid email or password')).toEqual({})
+    expect(fieldErrorsOf("'from' must not be after 'to'")).toEqual({})
+  })
+})
+
+describe('request', () => {
+  it('sends JSON with the CSRF token on writes and parses the response', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-123'
+    const fetchMock = mockFetch(201, '{"id":"1","amount":10.50}')
+
+    const result = await request<{ amount: string }>('POST', '/transactions', { body: '{}', query: { page: 0, from: undefined } })
+
+    expect(result.amount).toBe('10.50')
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/v1/transactions?page=0')
+    expect(init.headers['X-XSRF-TOKEN']).toBe('csrf-123')
+    expect(init.headers['Content-Type']).toBe('application/json')
+    expect(init.credentials).toBe('same-origin')
+  })
+
+  it('does not send the CSRF header on reads', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-123'
+    const fetchMock = mockFetch(200, '[]')
+    await request('GET', '/currencies')
+    expect(fetchMock.mock.calls[0]![1].headers['X-XSRF-TOKEN']).toBeUndefined()
+  })
+
+  it('returns nothing for 204', async () => {
+    mockFetch(204)
+    await expect(request('POST', '/auth/logout')).resolves.toBeUndefined()
+  })
+
+  it('turns the uniform error body into an ApiError with field errors and Retry-After', async () => {
+    mockFetch(429, '{"code":"TOO_MANY_REQUESTS","statusCode":429,"message":"Too many requests, retry later"}', { 'Retry-After': '60' })
+    const error = await request('GET', '/transactions').catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ code: 'TOO_MANY_REQUESTS', status: 429, retryAfterSeconds: 60 })
+
+    mockFetch(400, '{"code":"VALIDATION_FAILED","message":"amount: must be greater than 0"}')
+    const validation = (await request('POST', '/transactions', { body: '{}' }).catch((e: unknown) => e)) as ApiError
+    expect(validation.fieldErrors).toEqual({ amount: 'must be greater than 0' })
+  })
+
+  it('falls back to a generic message when the body is not ours', async () => {
+    mockFetch(502, '<html>Bad gateway</html>')
+    const error = (await request('GET', '/transactions').catch((e: unknown) => e)) as ApiError
+    expect(error).toMatchObject({ code: 'UNKNOWN_ERROR', status: 502, message: 'Something went wrong. Please try again.' })
+  })
+
+  it('reports a network failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    await expect(request('GET', '/users/me')).rejects.toMatchObject({ code: 'NETWORK_ERROR', status: 0 })
+  })
+
+  it('calls the session-expired handler on 401, except where 401 means wrong credentials', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    mockFetch(401, '{"code":"UNAUTHORIZED","message":"Authentication is required"}')
+    await request('GET', '/users/me').catch(() => {})
+    expect(handler).toHaveBeenCalledTimes(1)
+
+    mockFetch(401, '{"code":"INVALID_CREDENTIALS","message":"Invalid email or password"}')
+    await request('POST', '/auth/login', { body: '{}', expectUnauthorized: true }).catch(() => {})
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+})

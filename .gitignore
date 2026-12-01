@@ -45,3 +45,6 @@ docs/
 
 ### Load test output ###
 loadtest/results/
+
+### Design tool working files ###
+.taste-skill/
