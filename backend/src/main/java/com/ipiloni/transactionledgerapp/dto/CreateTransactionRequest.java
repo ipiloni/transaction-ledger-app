@@ -34,21 +34,22 @@ public record CreateTransactionRequest(
         @NotBlank @IsoCurrency
         String currency,
 
-        @Schema(description = "Free text; trimmed. Letters, digits, punctuation, symbols and spaces only",
+        @Schema(description = "Free text; Unicode NFC-normalized and trimmed. Letters, digits, punctuation, "
+                + "symbols and spaces only",
                 example = "Monthly rent payment", maxLength = 255)
         @NotBlank @Size(max = 255)
         @Pattern(regexp = ValidationPatterns.FREE_TEXT, message = "contains unsupported characters")
         String description,
 
-        @Schema(description = "Counterparty IBAN; spaces removed and upper-cased. Validated for format and "
-                + "checksum only, which does not prove the account exists",
+        @Schema(description = "Counterparty IBAN; spaces removed and upper-cased. Validated for country, "
+                + "length, format and checksum only, which does not prove the account exists",
                 example = "DE89370400440532013000", minLength = 15, maxLength = 34)
         @NotBlank @Iban
         String counterpartyIban) {
 
     public CreateTransactionRequest {
-        currency = Normalizer.trimUpper(currency);
-        description = Normalizer.trim(description);
-        counterpartyIban = Normalizer.removeWhitespaceUpper(counterpartyIban);
+        currency = InputNormalizer.trimUpper(currency);
+        description = InputNormalizer.text(description);
+        counterpartyIban = InputNormalizer.removeWhitespaceUpper(counterpartyIban);
     }
 }

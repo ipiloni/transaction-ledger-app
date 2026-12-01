@@ -56,7 +56,7 @@ The schema is created from `backend/src/main/resources/schema.sql` on startup. T
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite (361 tests) measures about 98.7% line and 94% branch coverage.
+- `check` fails below **90% line / 85% branch** coverage. The current suite (368 tests) measures about 98.7% line and 94% branch coverage.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
@@ -219,10 +219,12 @@ Design decisions:
 |---|---|
 | `amount` | Required and `> 0`. At most 15 integer digits. **Decimals may not exceed the currency's minor units** (EUR 2, JPY 0, KWD 3, CLF 4). Amounts are never rounded or truncated. Scientific notation (`1E+3`) is accepted. Storage is `NUMERIC(19,4)`, and responses use the currency's scale (`1250.50`). |
 | `currency` | Trimmed and upper-cased, then checked against an **allowlist of active ISO 4217 currencies** (`IsoCurrencyValidator.SUPPORTED`). The JVM still knows withdrawn currencies (`DEM`, `FRF`, `ITL`…) and units without minor units (`XAU`, `XDR`), so its own list is not a safe whitelist. Adding a currency is a product decision, reviewed like code. |
-| `counterpartyIban` | All whitespace removed, then upper-cased. The country must be in the SWIFT IBAN registry and the length must match that country (e.g. DE 22, ES 24, FR 27). The value must also match `^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$` and pass the ISO 7064 mod-97 checksum. The checks run cheapest first and allocate nothing: one table read per request, about 0.17 µs in total, measured the same as before the country check was added. **A valid IBAN does not prove the bank account exists or is active.** |
-| `description` | Required, trimmed, 1–255 characters. Unicode letters, marks, digits, punctuation, symbols and spaces are allowed; control characters are not. |
+| `counterpartyIban` | All whitespace removed, then upper-cased. The country must be in the SWIFT IBAN registry (`IbanRegistry`, reference data kept in code because it is identical in every environment) and the length must match that country (e.g. DE 22, ES 24, FR 27). The value must also match `^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$` and pass the ISO 7064 mod-97 checksum. The checks run cheapest first and allocate nothing: one table read per request, about 0.17 µs in total, measured the same as before the country check was added. **A valid IBAN does not prove the bank account exists or is active.** |
+| `description` | Required. **Unicode NFC-normalized**, then trimmed, 1–255 characters. Unicode letters, marks, digits, punctuation, symbols and spaces are allowed; control characters are not. |
 | `direction` | `DEBIT` (money out) or `CREDIT` (money in). |
 | `email` | Trimmed and lower-cased, at most 254 characters, unique (`uk_users_email`). |
+
+**Unicode normalization:** the same visible text can arrive composed (`é` = U+00E9) or decomposed (`e` + U+0301), depending on the client. Without normalization, the same description would be stored differently, count differently against length limits, and make an idempotent retry from another device look like a different payload (`422`). Descriptions are therefore normalized to **NFC**, which never changes meaning: `m²` stays `m²`. Passwords are normalized to **NFKC**, as recommended by NIST SP 800-63B, so the same password typed on another device or keyboard still matches. They are not trimmed. Already-normalized input, which includes all ASCII, passes a fast check and is returned untouched.
 
 The database enforces the same rules again with `NOT NULL`, `CHECK` constraints (positive amount, currency/IBAN formats, non-blank description, direction values, lower-case email), the foreign key and the unique constraints. All timestamps are `timestamptz`, stored and returned in UTC with microsecond precision.
 

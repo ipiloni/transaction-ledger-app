@@ -13,7 +13,8 @@ public record RegisterRequest(
         @Pattern(regexp = ValidationPatterns.EMAIL, message = "must be a valid email address")
         String email,
 
-        @Schema(description = "12 to 72 characters (and at most 72 bytes in UTF-8), no control characters",
+        @Schema(description = "12 to 72 characters (and at most 72 bytes in UTF-8) after Unicode NFKC "
+                        + "normalization, no control characters",
                 example = "correct-horse-battery-staple", minLength = 12, maxLength = 72,
                 accessMode = Schema.AccessMode.WRITE_ONLY)
         @NotBlank @Size(min = 12, max = 72)
@@ -21,7 +22,8 @@ public record RegisterRequest(
         String password) {
 
     public RegisterRequest {
-        email = Normalizer.trimLower(email);
+        email = InputNormalizer.trimLower(email);
+        password = InputNormalizer.password(password);
     }
 
     /** Never print the password, even in debug output. */

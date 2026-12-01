@@ -239,6 +239,22 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void retryWithTheSameTextInAnotherUnicodeEncodingIsAReplayNotAConflict() throws Exception {
+        String composed = "{\"direction\":\"DEBIT\",\"amount\":10,\"currency\":\"EUR\",\"description\":\"Café\","
+                + "\"counterpartyIban\":\"" + VALID_IBAN + "\"}";
+        String decomposed = composed.replace("Café", "Café");
+        String first = json(createWithKey("unicode-key-01", composed).andExpect(status().isCreated())).get("id").asString();
+
+        createWithKey("unicode-key-01", decomposed)
+                .andExpect(status().isOk())
+                .andExpect(header().string("Idempotent-Replayed", "true"))
+                .andExpect(jsonPath("$.id").value(first));
+        assertThat(jdbcTemplate.queryForObject("SELECT description FROM transactions", String.class)).isEqualTo("Café");
+        assertThat(jdbcTemplate.queryForObject("SELECT octet_length(description) FROM transactions", Integer.class))
+                .isEqualTo(5); // NFC: é stored as one 2-byte code point, not e + 2-byte combining accent
+    }
+
+    @Test
     void reusingAKeyWithADifferentPayloadIsRejected() throws Exception {
         createWithKey("reuse-key-0001", transactionJson("10", "EUR")).andExpect(status().isCreated());
         createWithKey("reuse-key-0001", transactionJson("11", "EUR")).andExpect(errorBody("IDEMPOTENCY_KEY_REUSED", 422));

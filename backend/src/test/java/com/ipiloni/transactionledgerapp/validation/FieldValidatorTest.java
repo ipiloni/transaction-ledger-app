@@ -65,13 +65,13 @@ class FieldValidatorTest {
 
     @org.junit.jupiter.api.Test
     void registryLengthsFitTheGeneralFormat() {
-        assertThat(IbanValidator.LENGTH_BY_COUNTRY).allSatisfy((country, length) -> {
+        assertThat(IbanRegistry.LENGTH_BY_COUNTRY).allSatisfy((country, length) -> {
             assertThat(country).matches("[A-Z]{2}");
             assertThat(length).isBetween(15, 34);
         });
-        assertThat(IbanValidator.hasRegisteredLength("D")).isFalse();
-        assertThat(IbanValidator.hasRegisteredLength("d989370400440532013000")).isFalse();
-        assertThat(IbanValidator.hasRegisteredLength("1E89370400440532013000")).isFalse();
+        assertThat(IbanRegistry.hasRegisteredLength("D")).isFalse();
+        assertThat(IbanRegistry.hasRegisteredLength("d989370400440532013000")).isFalse();
+        assertThat(IbanRegistry.hasRegisteredLength("1E89370400440532013000")).isFalse();
     }
 
     @ParameterizedTest

@@ -19,7 +19,8 @@ public record LoginRequest(
         String password) {
 
     public LoginRequest {
-        email = Normalizer.trimLower(email);
+        email = InputNormalizer.trimLower(email);
+        password = InputNormalizer.password(password);
     }
 
     /** Never print the password, even in debug output. */

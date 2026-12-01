@@ -122,6 +122,53 @@ class RequestValidationTest {
         assertThat(invalidFields(new RegisterRequest("jane@example.com", password))).containsExactly("password");
     }
 
+    // ----------------------------------------------------------- Unicode normalization
+
+    private static final String COMPOSED = "Café crème";            // é and è as single code points
+    private static final String DECOMPOSED = "Café crème";        // e + combining accents
+
+    @Test
+    void descriptionsAreNormalizedToNfcSoBothEncodingsAreIdentical() {
+        assertThat(COMPOSED).isNotEqualTo(DECOMPOSED); // different code points, same visible text
+        CreateTransactionRequest composed = tx("1", "EUR", COMPOSED, IBAN);
+        CreateTransactionRequest decomposed = tx("1", "EUR", "  " + DECOMPOSED + "  ", IBAN);
+
+        assertThat(decomposed.description()).isEqualTo(composed.description()).isEqualTo(COMPOSED);
+    }
+
+    @Test
+    void lengthLimitCountsNormalizedCharacters() {
+        // 255 visible characters, 510 code units when decomposed: accepted once normalized.
+        String decomposed = "é".repeat(255);
+        assertThat(decomposed).hasSize(510);
+        assertThat(invalidFields(tx("1", "EUR", decomposed, IBAN))).isEmpty();
+        assertThat(invalidFields(tx("1", "EUR", "é".repeat(256), IBAN))).containsExactly("description");
+    }
+
+    @Test
+    void nfcDoesNotAlterMeaning() {
+        // Compatibility characters keep their identity in descriptions (NFKC would turn "m²" into "m2").
+        assertThat(tx("1", "EUR", "10 m² ﬁle", IBAN).description()).isEqualTo("10 m² ﬁle");
+    }
+
+    @Test
+    void passwordsAreNfkcNormalizedButNotTrimmed() {
+        RegisterRequest composed = new RegisterRequest("a@b.cc", " Contraseña-segura ");
+        RegisterRequest decomposed = new RegisterRequest("a@b.cc", " Contraseña-segura ");
+        RegisterRequest fullWidth = new RegisterRequest("a@b.cc", "ｐａｓｓｗｏｒｄ-123456");
+
+        assertThat(decomposed.password()).isEqualTo(composed.password()).startsWith(" ").endsWith(" ");
+        assertThat(fullWidth.password()).isEqualTo("password-123456");
+        assertThat(new com.ipiloni.transactionledgerapp.dto.LoginRequest("a@b.cc", " Contraseña-segura ").password())
+                .isEqualTo(composed.password());
+    }
+
+    @Test
+    void asciiInputIsReturnedUnchanged() {
+        String ascii = "Monthly rent payment";
+        assertThat(tx("1", "EUR", ascii, IBAN).description()).isSameAs(ascii);
+    }
+
     @Test
     void sortWhitelist() {
         assertThat(TransactionSort.parse(" createdAt,DESC ")).contains(TransactionSort.CREATED_AT_DESC);

@@ -15,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.regex.Pattern;
 
 /**
  * The single place where error bodies are built and errors are logged. Used by the MVC exception
@@ -33,6 +34,7 @@ public class ErrorResponseWriter {
     static final String RETRY_AFTER_UNAVAILABLE_SECONDS = "30";
     static final String RETRY_AFTER_OVERLOADED_SECONDS = "5";
     private static final int MAX_LOGGED_PATH_LENGTH = 200;
+    private static final Pattern NON_PRINTABLE = Pattern.compile("[^\\x20-\\x7E]");
 
     private final JsonMapper jsonMapper;
     private final Clock clock;
@@ -90,6 +92,11 @@ public class ErrorResponseWriter {
     }
 
     private static void log(ErrorCode code, HttpServletRequest request, Throwable cause) {
+        // Checked first: under a flood most rejections log at a disabled level, and building the
+        // arguments (path sanitizing, cause lookup) would be wasted work on every request.
+        if (!log.isEnabledForLevel(code.logLevel())) {
+            return;
+        }
         Throwable rootCause = cause instanceof ApiException api && api.getCause() != null ? api.getCause() : cause;
         String causeName = rootCause == null ? "-" : rootCause.getClass().getSimpleName();
         log.atLevel(code.logLevel())
@@ -106,7 +113,7 @@ public class ErrorResponseWriter {
         if (value == null) {
             return "-";
         }
-        String printable = value.replaceAll("[^\\x20-\\x7E]", "?");
+        String printable = NON_PRINTABLE.matcher(value).replaceAll("?");
         return printable.length() > MAX_LOGGED_PATH_LENGTH
                 ? printable.substring(0, MAX_LOGGED_PATH_LENGTH) + "..."
                 : printable;

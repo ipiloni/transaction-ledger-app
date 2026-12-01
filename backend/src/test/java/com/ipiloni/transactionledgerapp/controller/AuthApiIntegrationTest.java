@@ -97,6 +97,14 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void passwordTypedWithAnotherUnicodeEncodingStillLogsIn() throws Exception {
+        register(credentials("unicode@example.com", "contraseña-segura")).andExpect(status().isCreated());
+
+        login(credentials("unicode@example.com", "contraseña-segura")).andExpect(status().isOk());
+        login(credentials("unicode@example.com", "contraseña-segura")).andExpect(status().isOk());
+    }
+
+    @Test
     void wrongPasswordAndUnknownEmailAreIndistinguishable() throws Exception {
         registerAndLogin("known@example.com");
         String wrongPassword = login(credentials("known@example.com", "wrong-password-123"))
