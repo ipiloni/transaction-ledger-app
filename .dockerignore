@@ -1,0 +1,7 @@
+**
+!gradlew
+!settings.gradle.kts
+!gradle/
+!backend/build.gradle.kts
+!backend/src/
+backend/src/test/
