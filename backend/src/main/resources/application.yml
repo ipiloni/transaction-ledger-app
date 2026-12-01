@@ -10,6 +10,11 @@ spring:
       connection-timeout: 3000
       validation-timeout: 2000
       connection-init-sql: SET statement_timeout = '5s'
+      # Client-side guards (seconds): statement_timeout is enforced by the server, so a frozen or
+      # unreachable server would otherwise block a pooled connection forever.
+      data-source-properties:
+        connectTimeout: 3
+        socketTimeout: 10
   sql:
     init:
       mode: always
@@ -69,7 +74,8 @@ app:
 
 logging:
   pattern:
-    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [%X{traceId:-}] %logger{36} - %m%n"
+    # %ex{short}: exceptions (including third-party ones) log as a one-frame summary, never full traces.
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [%X{traceId:-}] %logger{36} - %m%n%ex{short}"
   level:
     root: INFO
     com.ipiloni.transactionledgerapp: INFO

@@ -15,6 +15,8 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 import java.math.BigDecimal;
@@ -45,7 +47,8 @@ public class Transaction implements Persistable<UUID> {
     @Column(nullable = false, updatable = false, precision = 19, scale = 4)
     private BigDecimal amount;
 
-    @Column(nullable = false, updatable = false, length = 3, columnDefinition = "char(3)")
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(nullable = false, updatable = false, length = 3)
     private String currency;
 
     @Column(nullable = false, updatable = false, length = 255)
@@ -57,7 +60,8 @@ public class Transaction implements Persistable<UUID> {
     @Column(name = "idempotency_key", updatable = false, length = 64)
     private String idempotencyKey;
 
-    @Column(name = "request_hash", updatable = false, length = 64, columnDefinition = "char(64)")
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "request_hash", updatable = false, length = 64)
     private String requestHash;
 
     @Column(name = "created_at", nullable = false, updatable = false)

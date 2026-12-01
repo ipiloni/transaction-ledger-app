@@ -12,6 +12,7 @@ import com.ipiloni.transactionledgerapp.security.JwtService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -73,6 +74,13 @@ public class AuthService {
         try {
             authentication = authenticationManager.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(request.email(), request.password()));
+        } catch (InternalAuthenticationServiceException infrastructureFailure) {
+            // Not a credentials problem (e.g. the database is down): surface the real cause so the
+            // circuit breaker answers 503 instead of a misleading 401.
+            if (infrastructureFailure.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw infrastructureFailure;
         } catch (AuthenticationException failed) {
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }

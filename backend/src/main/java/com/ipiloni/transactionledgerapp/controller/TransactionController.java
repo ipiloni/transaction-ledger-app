@@ -1,5 +1,6 @@
 package com.ipiloni.transactionledgerapp.controller;
 
+import com.ipiloni.transactionledgerapp.config.OpenApiConfig;
 import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
 import com.ipiloni.transactionledgerapp.dto.PageResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
@@ -7,6 +8,14 @@ import com.ipiloni.transactionledgerapp.dto.TransactionSort;
 import com.ipiloni.transactionledgerapp.dto.ValidationPatterns;
 import com.ipiloni.transactionledgerapp.security.JwtService;
 import com.ipiloni.transactionledgerapp.service.TransactionService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -34,6 +43,8 @@ import java.util.UUID;
  * Transaction endpoints. The owner is always taken from the validated JWT; no endpoint accepts a
  * user id, so ownership cannot be influenced by the client.
  */
+@Tag(name = "Transactions", description = "Record and review the authenticated user's transactions")
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @RestController
 @RequestMapping(path = "/api/v1/transactions", produces = MediaType.APPLICATION_JSON_VALUE)
 public class TransactionController {
@@ -48,9 +59,27 @@ public class TransactionController {
         this.transactionService = transactionService;
     }
 
+    @Operation(summary = "Record a transaction",
+            description = """
+                    Records a transaction owned by the authenticated user; the owner can never be set by the \
+                    client (unknown fields such as `userId` are rejected).
+
+                    **Idempotency:** send an `Idempotency-Key` header (e.g. a UUID) to make retries safe. \
+                    Retrying with the same key and payload returns the original transaction with \
+                    `200` and `Idempotent-Replayed: true`; the same key with a different payload returns \
+                    `422 IDEMPOTENCY_KEY_REUSED`. Keys are scoped per user.""")
+    @ApiResponse(responseCode = "201", description = "Transaction recorded",
+            headers = @Header(name = "Location", description = "URL of the new transaction"))
+    @ApiResponse(responseCode = "200", description = "Idempotent replay of a previously recorded transaction",
+            headers = @Header(name = IDEMPOTENT_REPLAYED_HEADER, description = "Always 'true'"))
+    @ApiResponse(responseCode = "415", description = "Content-Type is not application/json (UNSUPPORTED_MEDIA_TYPE)")
+    @ApiResponse(responseCode = "422",
+            description = "Idempotency key reused with a different payload (IDEMPOTENCY_KEY_REUSED)")
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<TransactionResponse> create(
-            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+            @Parameter(in = ParameterIn.HEADER, description = "Optional client-generated key, 8-64 chars [A-Za-z0-9_-]",
+                    example = "6f1d7c2e-3b4a-4f5e-8d9c-0a1b2c3d4e5f")
             @RequestHeader(name = IDEMPOTENCY_KEY_HEADER, required = false)
             @Pattern(regexp = ValidationPatterns.IDEMPOTENCY_KEY,
                     message = "must be 8-64 characters: letters, digits, '-' or '_'")
@@ -67,19 +96,43 @@ public class TransactionController {
                 .body(result.transaction());
     }
 
+    @Operation(summary = "List transaction history",
+            description = """
+                    Returns one page of the authenticated user's transactions, most recent first by default. \
+                    Ordering always ends with the transaction id so pages are stable when timestamps are equal.
+
+                    **Date filter:** `from` and `to` are ISO-8601 instants (`2026-01-01T00:00:00Z`; offsets such \
+                    as `+02:00` are converted to UTC). Both bounds are **inclusive** and each is optional. \
+                    `from` after `to` returns `400 INVALID_DATE_RANGE`. A page beyond the last one returns an \
+                    empty `content`.""")
+    @ApiResponse(responseCode = "200", description = "Page of transactions (possibly empty)")
     @GetMapping
     public PageResponse<TransactionResponse> list(
-            @AuthenticationPrincipal Jwt jwt,
+            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "Zero-based page number", schema = @Schema(minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
+            @Parameter(description = "Page size, 1 to 100",
+                    schema = @Schema(minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size,
+            @Parameter(description = "Inclusive lower bound (ISO-8601 instant)", example = "2026-01-01T00:00:00Z")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @Parameter(description = "Inclusive upper bound (ISO-8601 instant)", example = "2026-01-31T23:59:59Z")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @Parameter(description = "Sort field and direction", schema = @Schema(type = "string",
+                    allowableValues = {"createdAt,desc", "createdAt,asc", "amount,desc", "amount,asc"},
+                    defaultValue = TransactionSort.DEFAULT))
             @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort) {
         return transactionService.list(JwtService.ownerId(jwt), from, to, page, size, sort);
     }
 
+    @Operation(summary = "Get one transaction",
+            description = "Returns 404 both when the id does not exist and when it belongs to another user, "
+                    + "so transaction ids cannot be probed.")
+    @ApiResponse(responseCode = "200", description = "The transaction")
+    @ApiResponse(responseCode = "404", description = "Not found or not owned by the caller (TRANSACTION_NOT_FOUND)")
     @GetMapping("/{id}")
-    public TransactionResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    public TransactionResponse get(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+                                   @Parameter(description = "Transaction id") @PathVariable UUID id) {
         return transactionService.get(JwtService.ownerId(jwt), id);
     }
 }
