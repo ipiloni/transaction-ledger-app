@@ -8,17 +8,22 @@ declare module 'vue-router' {
     requiresAuth?: boolean
     /** Only for signed-out users (login, register); signed-in users go home. */
     guestOnly?: boolean
+    /** Position in the main navigation: these screens live inside the app shell, and moving between
+     * them slides left or right on phones following this order. */
+    tab?: number
   }
 }
 
 export function createAppRouter(): Router {
   const router = createRouter({
     history: createWebHistory(),
+    // The shell stays mounted between screens, so a new screen must start at the top.
+    scrollBehavior: () => ({ top: 0 }),
     routes: [
-      { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { title: 'Home', requiresAuth: true } },
-      { path: '/activity', name: 'activity', component: () => import('@/views/ActivityView.vue'), meta: { title: 'Activity', requiresAuth: true } },
-      { path: '/recipients', name: 'recipients', component: () => import('@/views/RecipientsView.vue'), meta: { title: 'Recipients', requiresAuth: true } },
-      { path: '/account', name: 'account', component: () => import('@/views/AccountView.vue'), meta: { title: 'Account', requiresAuth: true } },
+      { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { title: 'Home', requiresAuth: true, tab: 0 } },
+      { path: '/activity', name: 'activity', component: () => import('@/views/ActivityView.vue'), meta: { title: 'Activity', requiresAuth: true, tab: 1 } },
+      { path: '/recipients', name: 'recipients', component: () => import('@/views/RecipientsView.vue'), meta: { title: 'Recipients', requiresAuth: true, tab: 2 } },
+      { path: '/account', name: 'account', component: () => import('@/views/AccountView.vue'), meta: { title: 'Account', requiresAuth: true, tab: 3 } },
       { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: 'Sign in', guestOnly: true } },
       { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { title: 'Create account', guestOnly: true } },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Page not found' } },

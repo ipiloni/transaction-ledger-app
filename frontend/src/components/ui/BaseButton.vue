@@ -1,5 +1,10 @@
 <script setup lang="ts">
-/** The app's only button. One primary per screen; secondary and ghost for everything else. */
+/**
+ * The app's only button. One primary per screen; secondary and ghost for everything else.
+ * The label is trimmed to its cap height (text-box), so it is centred by what the eye sees, the
+ * capitals, instead of by the font's line box, which carries extra room above them and made labels
+ * look low.
+ */
 withDefaults(
   defineProps<{
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -26,7 +31,7 @@ withDefaults(
       variant === 'danger' && 'border border-control bg-surface text-negative hover:bg-negative-bg',
     ]"
   >
-    <span :class="loading && 'invisible'" class="inline-flex items-center gap-2"><slot /></span>
+    <span :class="loading && 'invisible'" class="inline-flex items-center gap-2 [text-box:trim-both_cap_alphabetic]"><slot /></span>
     <span v-if="loading" class="absolute inset-0 flex items-center justify-center" aria-hidden="true">
       <span class="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
     </span>

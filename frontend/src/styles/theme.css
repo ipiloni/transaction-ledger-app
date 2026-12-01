@@ -162,3 +162,27 @@
     stroke-dashoffset: 0;
   }
 }
+
+/* Moving between tabs on phones: like a pager, the new screen pushes the old one out to the other side.
+   Both move at once (the leaving screen is taken out of the flow), and the stage in the app shell clips
+   them at its edges, so they never overlap or widen the page. */
+.slide-left-enter-active,
+.slide-left-leave-active,
+.slide-right-enter-active,
+.slide-right-leave-active {
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+.slide-left-leave-active,
+.slide-right-leave-active {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+}
+.slide-left-enter-from,
+.slide-right-leave-to {
+  transform: translateX(calc(100% + 2rem));
+}
+.slide-left-leave-to,
+.slide-right-enter-from {
+  transform: translateX(calc(-100% - 2rem));
+}

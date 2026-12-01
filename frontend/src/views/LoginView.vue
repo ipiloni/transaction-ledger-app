@@ -7,7 +7,7 @@ import { useForm } from '@/composables/useForm'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { safeRedirect } from '@/router'
 import { useAuth } from '@/stores/auth'
-import { email, required } from '@/validation/rules'
+import { EMAIL_MAX, email, required } from '@/validation/rules'
 
 const auth = useAuth()
 const route = useRoute()
@@ -28,6 +28,7 @@ async function onSubmit() {
         v-model="form.values.email"
         label="Email"
         type="email"
+        :maxlength="EMAIL_MAX"
         autocomplete="username"
         :error="form.errors.email"
         @blur="form.validateField('email')"

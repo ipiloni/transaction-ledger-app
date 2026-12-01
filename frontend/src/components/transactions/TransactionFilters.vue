@@ -2,6 +2,7 @@
 /** Date range filter. Both days are inclusive; either may be left empty. Applied on submit, cleared in one click. */
 import { computed, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import DatePicker from '@/components/ui/DatePicker.vue'
 import { dateRange } from '@/validation/rules'
 
 const props = defineProps<{ from: string; to: string }>()
@@ -33,28 +34,8 @@ function clear() {
 
 <template>
   <form class="flex flex-wrap items-end gap-3" aria-label="Filter by date" novalidate @submit.prevent="apply">
-    <label class="flex flex-col gap-2">
-      <span class="text-sm font-medium">From</span>
-      <input
-        v-model="from"
-        type="date"
-        :max="to || undefined"
-        class="h-9 rounded-control border border-control bg-surface px-3 text-ink"
-        :aria-invalid="Boolean(error) || undefined"
-        aria-describedby="date-range-error"
-      />
-    </label>
-    <label class="flex flex-col gap-2">
-      <span class="text-sm font-medium">To</span>
-      <input
-        v-model="to"
-        type="date"
-        :min="from || undefined"
-        class="h-9 rounded-control border border-control bg-surface px-3 text-ink"
-        :aria-invalid="Boolean(error) || undefined"
-        aria-describedby="date-range-error"
-      />
-    </label>
+    <DatePicker v-model="from" label="From" :max="to" :range-start="from" :range-end="to" />
+    <DatePicker v-model="to" label="To" :min="from" :range-start="from" :range-end="to" align="end" />
     <BaseButton type="submit" :disabled="Boolean(error)">Apply</BaseButton>
     <BaseButton v-if="active" variant="ghost" @click="clear">Clear dates</BaseButton>
     <p id="date-range-error" class="w-full text-xs text-negative empty:hidden" role="alert">{{ error ?? '' }}</p>

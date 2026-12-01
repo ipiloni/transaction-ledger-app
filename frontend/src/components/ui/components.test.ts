@@ -5,7 +5,9 @@ import TransactionFilters from '@/components/transactions/TransactionFilters.vue
 import PasswordChecklist from '@/components/PasswordChecklist.vue'
 import BaseButton from './BaseButton.vue'
 import BaseDialog from './BaseDialog.vue'
+import BaseInput from './BaseInput.vue'
 import BasePagination from './BasePagination.vue'
+import DatePicker from './DatePicker.vue'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -76,11 +78,17 @@ describe('BasePagination', () => {
 })
 
 describe('TransactionFilters', () => {
+  /** Sets the From and To pickers the way picking a day does. */
+  async function range(wrapper: ReturnType<typeof mount>, from: string, to: string) {
+    const [fromPicker, toPicker] = wrapper.findAllComponents(DatePicker)
+    fromPicker!.vm.$emit('update:modelValue', from)
+    toPicker!.vm.$emit('update:modelValue', to)
+    await nextTick()
+  }
+
   it('applies a valid range and clears it', async () => {
     const wrapper = mount(TransactionFilters, { props: { from: '', to: '' } })
-    const [from, to] = wrapper.findAll('input')
-    await from!.setValue('2026-01-01')
-    await to!.setValue('2026-01-31')
+    await range(wrapper, '2026-01-01', '2026-01-31')
     await wrapper.find('form').trigger('submit')
     expect(wrapper.emitted('apply')).toEqual([[{ from: '2026-01-01', to: '2026-01-31' }]])
 
@@ -91,12 +99,116 @@ describe('TransactionFilters', () => {
 
   it('refuses an inverted range', async () => {
     const wrapper = mount(TransactionFilters, { props: { from: '', to: '' } })
-    const [from, to] = wrapper.findAll('input')
-    await from!.setValue('2026-02-01')
-    await to!.setValue('2026-01-01')
+    await range(wrapper, '2026-02-01', '2026-01-01')
     await wrapper.find('form').trigger('submit')
     expect(wrapper.emitted('apply')).toBeUndefined()
-    expect(wrapper.find('[role="alert"]').text()).toMatch(/must not be after/)
+    expect(wrapper.find('#date-range-error').text()).toMatch(/must not be after/)
+  })
+})
+
+describe('DatePicker', () => {
+  const open = async (wrapper: ReturnType<typeof mount>) => {
+    await wrapper.find('button[aria-haspopup="dialog"]').trigger('click')
+    await nextTick()
+  }
+  const day = (wrapper: ReturnType<typeof mount>, value: string) => wrapper.find(`[data-date="${value}"]`)
+
+  it('shows the chosen day, opens on its month and picks another day', async () => {
+    const wrapper = mount(DatePicker, { props: { label: 'From', modelValue: '2026-03-10' }, attachTo: document.body })
+    expect(wrapper.text()).toContain('10 Mar 2026')
+    await open(wrapper)
+    expect(wrapper.text()).toContain('March 2026')
+    expect(day(wrapper, '2026-03-10').attributes('aria-pressed')).toBe('true')
+    expect(document.activeElement).toBe(day(wrapper, '2026-03-10').element)
+
+    await day(wrapper, '2026-03-14').trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toEqual([['2026-03-14']])
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('starts weeks on Monday and moves between months', async () => {
+    const wrapper = mount(DatePicker, { props: { label: 'From', modelValue: '2026-03-10' } })
+    await open(wrapper)
+    // 1 March 2026 is a Sunday: six blanks come before it.
+    const cells = wrapper.findAll('[role="group"] > *')
+    expect(cells.slice(0, 7).filter((cell) => cell.element.tagName === 'SPAN')).toHaveLength(6)
+    await wrapper.find('[aria-label="Next month"]').trigger('click')
+    expect(wrapper.text()).toContain('April 2026')
+    await wrapper.find('[aria-label="Previous month"]').trigger('click')
+    await wrapper.find('[aria-label="Previous month"]').trigger('click')
+    expect(wrapper.text()).toContain('February 2026')
+  })
+
+  it('disables days outside min and max and shades the range', async () => {
+    const wrapper = mount(DatePicker, {
+      props: { label: 'To', modelValue: '', min: '2026-03-05', max: '2026-03-20', rangeStart: '2026-03-05', rangeEnd: '2026-03-08' },
+    })
+    await open(wrapper)
+    expect(wrapper.text()).toContain('March 2026') // opens on the month of `max` when empty
+    expect(day(wrapper, '2026-03-04').attributes('disabled')).toBeDefined()
+    expect(day(wrapper, '2026-03-21').attributes('disabled')).toBeDefined()
+    expect(day(wrapper, '2026-03-06').classes()).toContain('bg-tint')
+    await day(wrapper, '2026-03-04').trigger('click')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('opens on the first month that can be picked when the range starts later', async () => {
+    const wrapper = mount(DatePicker, { props: { label: 'To', modelValue: '', min: '2099-05-20' } })
+    await open(wrapper)
+    expect(wrapper.text()).toContain('May 2099')
+    expect(day(wrapper, '2099-05-21').attributes('disabled')).toBeUndefined()
+  })
+
+  it('moves with the keyboard and closes on Escape', async () => {
+    const wrapper = mount(DatePicker, { props: { label: 'From', modelValue: '2026-03-31' }, attachTo: document.body })
+    await open(wrapper)
+    const grid = wrapper.find('[role="group"]')
+    await grid.trigger('keydown', { key: 'ArrowRight' })
+    expect(wrapper.text()).toContain('April 2026')
+    for (const key of ['ArrowUp', 'PageDown', 'Home', 'End', 'ArrowLeft', 'ArrowDown', 'PageUp', 'x']) {
+      await grid.trigger('keydown', { key })
+    }
+    expect(document.activeElement?.getAttribute('data-date')).toMatch(/^2026-0[34]-/)
+
+    await wrapper.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.find('button[aria-haspopup="dialog"]').element)
+    wrapper.unmount()
+  })
+
+  it('offers Today and Clear, and closes on an outside click', async () => {
+    const wrapper = mount(DatePicker, { props: { label: 'From', modelValue: '2020-01-01' }, attachTo: document.body })
+    await open(wrapper)
+    await wrapper.findAll('button').find((button) => button.text() === 'Clear')!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')![0]).toEqual([''])
+
+    await open(wrapper)
+    await wrapper.findAll('button').find((button) => button.text() === 'Today')!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')![1]![0]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+    await open(wrapper)
+    document.body.click()
+    await nextTick()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('BaseInput', () => {
+  it('shows and hides a password with the eye button', async () => {
+    const wrapper = mount(BaseInput, { props: { label: 'Password', modelValue: 'secret' }, attrs: { type: 'password' } })
+    expect(wrapper.find('input').attributes('type')).toBe('password')
+    await wrapper.find('button[aria-label="Show password"]').trigger('click')
+    expect(wrapper.find('input').attributes('type')).toBe('text')
+    expect(wrapper.find('button').attributes('aria-label')).toBe('Hide password')
+    expect(wrapper.find('button').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('has no eye button on other inputs', () => {
+    const wrapper = mount(BaseInput, { props: { label: 'Email', modelValue: '' }, attrs: { type: 'email' } })
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.find('input').attributes('type')).toBe('email')
   })
 })
 

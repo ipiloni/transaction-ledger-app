@@ -112,9 +112,16 @@ test('records transactions that appear without a reload, then sorts, filters and
   await expect(page).toHaveURL(/sort=amount%2Cdesc|sort=amount,desc/)
   await expect(rowsText(page).first()).toHaveText('Train ticket') // 9800 JPY is the largest figure
 
-  // A date range in the past has nothing; clearing it brings the rows back.
-  await page.getByLabel('From').fill('2020-01-01')
-  await page.getByLabel('To').fill('2020-01-31')
+  // A range next month has nothing yet; clearing it brings the rows back. Picked in the calendar.
+  const now = new Date()
+  const next = `${now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear()}-${String(((now.getMonth() + 1) % 12) + 1).padStart(2, '0')}`
+  for (const [label, day] of [['From', '01'], ['To', '02']] as const) {
+    await page.getByRole('button', { name: new RegExp(`^${label}`) }).click()
+    const calendar = page.getByRole('dialog', { name: `Choose the ${label.toLowerCase()} date` })
+    if (label === 'From') await calendar.getByRole('button', { name: 'Next month' }).click()
+    await calendar.locator(`[data-date="${next}-${day}"]`).click()
+    await expect(calendar).toBeHidden()
+  }
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page.getByText('No transactions between these dates.')).toBeVisible()
   await page.getByRole('button', { name: 'Clear dates' }).click()

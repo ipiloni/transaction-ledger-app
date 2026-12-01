@@ -12,8 +12,8 @@ import AddRecipientDialog from '@/components/recipients/AddRecipientDialog.vue'
 import PayeeRow from '@/components/record/PayeeRow.vue'
 import TransactionTable from '@/components/transactions/TransactionTable.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import { useRecipients } from '@/composables/useRecipients'
-import AppLayout from '@/layouts/AppLayout.vue'
 import { useAuth } from '@/stores/auth'
 import { useNewTransaction } from '@/stores/newTransaction'
 
@@ -68,23 +68,32 @@ watch(
 </script>
 
 <template>
-  <AppLayout>
+  <div>
     <h1 class="text-2xl font-medium tracking-tight">Hi, {{ firstName }}</h1>
     <p class="mt-1 text-muted">Your ledger at a glance</p>
 
     <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-labelledby="latest-title">
-        <div class="mb-3 flex h-6 items-center justify-between">
+        <div class="mb-3 flex h-9 items-center justify-between gap-4">
           <h2 id="latest-title" class="text-base font-medium">Recent activity</h2>
-          <RouterLink :to="{ name: 'activity' }" class="flex items-center gap-1 font-medium text-muted hover:text-ink">
-            See all <AppIcon name="chevron-right" :size="16" />
-          </RouterLink>
+          <div class="flex items-center gap-4">
+            <RouterLink :to="{ name: 'activity' }" class="flex items-center gap-1 font-medium text-muted hover:text-ink">
+              See all <AppIcon name="chevron-right" :size="16" />
+            </RouterLink>
+            <!-- On phones the round button of the bottom bar does this. -->
+            <div class="hidden lg:block">
+              <BaseButton variant="primary" @click="newTransaction.open()">
+                <AppIcon name="plus" :size="18" />
+                New transaction
+              </BaseButton>
+            </div>
+          </div>
         </div>
         <TransactionTable compact :rows="latest" :loading="loading && !latest.length" :error="error" :highlight="fresh" @retry="loadLatest" />
       </section>
 
       <section class="flex flex-col" aria-labelledby="recipients-title">
-        <div class="mb-3 flex h-6 items-center justify-between">
+        <div class="mb-3 flex h-9 items-center justify-between">
           <h2 id="recipients-title" class="text-base font-medium">Recipients</h2>
           <RouterLink :to="{ name: 'recipients' }" class="flex items-center gap-1 font-medium text-muted hover:text-ink">
             Manage <AppIcon name="chevron-right" :size="16" />
@@ -114,5 +123,5 @@ watch(
     </div>
 
     <AddRecipientDialog v-model:open="adding" />
-  </AppLayout>
+  </div>
 </template>

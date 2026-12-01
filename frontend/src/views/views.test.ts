@@ -48,12 +48,13 @@ function page(content: Transaction[], totalElements = content.length): Page<Tran
 
 let wrapper: VueWrapper | undefined
 
-async function openApp(path: string) {
+async function openApp(path: string, { realTransitions = false } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createAppRouter()
   await router.push(path)
-  wrapper = mount(App, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  const stubs: Record<string, boolean> = realTransitions ? { transition: false } : {}
+  wrapper = mount(App, { global: { plugins: [pinia, router], stubs }, attachTo: document.body })
   await router.isReady()
   await flushPromises()
   return { router, wrapper }
@@ -238,13 +239,18 @@ describe('activity', () => {
     await click('Next')
     expect(router.currentRoute.value.query.page).toBe('1')
 
-    const [from, to] = wrapper!.findAll('input[type="date"]')
-    await from!.setValue('2026-01-01')
-    await to!.setValue('2026-01-31')
+    // Pick the 1st and the 2nd of the month shown, the way a user does in the calendar.
+    const month = new Date().toISOString().slice(0, 7)
+    const triggers = document.querySelectorAll<HTMLButtonElement>('form[aria-label="Filter by date"] button[aria-haspopup="dialog"]')
+    for (const [index, day] of [[0, '01'], [1, '02']] as const) {
+      triggers[index]!.click()
+      await flushPromises()
+      await click(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${month}-${day}T12:00:00`)))
+    }
     await wrapper!.find('form[aria-label="Filter by date"]').trigger('submit')
     await flushPromises()
 
-    expect(router.currentRoute.value.query).toEqual({ sort: 'amount,desc', from: '2026-01-01', to: '2026-01-31' })
+    expect(router.currentRoute.value.query).toEqual({ sort: 'amount,desc', from: `${month}-01`, to: `${month}-02` })
     expect(list.mock.lastCall![0]).toMatchObject({ page: 0, sort: 'amount,desc' })
     expect(list.mock.lastCall![0].from).toBeDefined()
     expect(wrapper!.text()).toContain('45 transactions from')
@@ -524,6 +530,49 @@ describe('the account', () => {
     expect(menu.textContent).toContain('jane@example.com')
     await click('Sign out', menu)
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  })
+})
+
+describe('the app shell', () => {
+  beforeEach(() => {
+    vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent]))
+  })
+
+  it('keeps the bars mounted between screens and slides the tab indicator', async () => {
+    const { router } = await openApp('/')
+    const header = document.querySelector('header')
+    const indicator = () => document.querySelector<HTMLElement>('nav[aria-label="Main"] [aria-hidden="true"][style]')!.style.transform
+    expect(indicator()).toBe('translateX(0%)')
+
+    await router.push('/recipients')
+    await flushPromises()
+    expect(document.querySelector('header')).toBe(header) // the same element: the shell never re-mounts
+    expect(indicator()).toBe('translateX(300%)') // the third tab sits right of the centre button
+    await router.push('/account')
+    await flushPromises()
+    expect(indicator()).toBe('translateX(400%)')
+  })
+
+  it('slides screens left or right on phones, following the tab order', async () => {
+    const matchMedia = vi.fn().mockReturnValue({ matches: true })
+    vi.stubGlobal('matchMedia', matchMedia)
+    const { router } = await openApp('/activity', { realTransitions: true })
+    const classes: string[] = []
+    const observer = new MutationObserver(() => {
+      document.querySelectorAll('main [class*="slide-"]').forEach((element) => classes.push(element.className))
+    })
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true })
+
+    await router.push('/recipients')
+    await flushPromises()
+    await router.push('/')
+    await flushPromises()
+    observer.disconnect()
+    vi.unstubAllGlobals()
+
+    expect(classes.some((name) => name.includes('slide-left'))).toBe(true)
+    expect(classes.some((name) => name.includes('slide-right'))).toBe(true)
   })
 })
 

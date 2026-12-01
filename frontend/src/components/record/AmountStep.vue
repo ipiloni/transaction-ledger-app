@@ -3,11 +3,11 @@
  * Step 2: what moved. Whether the user paid or received it, the amount as a large figure, and the
  * currency (the decimals each one allows come from the backend's list).
  */
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import type { Direction } from '@/api/types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useCurrencies } from '@/composables/useCurrencies'
-import { amount as amountRule, normalizeAmount } from '@/validation/rules'
+import { amount as amountRule, filterAmountInput, normalizeAmount } from '@/validation/rules'
 
 export interface AmountChoice {
   direction: Direction
@@ -24,6 +24,12 @@ const value = ref(props.initial.amount)
 const currency = ref(props.initial.currency)
 const localError = ref('')
 const id = useId()
+
+// Only digits and one decimal separator can be typed.
+watch(value, (typed) => {
+  const filtered = filterAmountInput(typed)
+  if (filtered !== typed) value.value = filtered
+})
 
 const shownError = computed(() => localError.value || props.error || '')
 const codes = computed(() => (currencies.value.length ? currencies.value.map((entry) => entry.code) : ['EUR']))

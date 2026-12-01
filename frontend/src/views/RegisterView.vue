@@ -9,7 +9,7 @@ import AuthLayout from '@/layouts/AuthLayout.vue'
 import { safeRedirect } from '@/router'
 import { useAuth } from '@/stores/auth'
 import { useToasts } from '@/stores/toasts'
-import { email, fullName, newPassword, normalizeText } from '@/validation/rules'
+import { EMAIL_MAX, NAME_MAX, email, fullName, newPassword, normalizeText } from '@/validation/rules'
 
 const auth = useAuth()
 const toasts = useToasts()
@@ -37,6 +37,7 @@ async function onSubmit() {
         v-model="form.values.fullName"
         label="Full name"
         autocomplete="name"
+        :maxlength="NAME_MAX"
         :error="form.errors.fullName"
         @blur="form.validateField('fullName')"
       />
@@ -44,6 +45,7 @@ async function onSubmit() {
         v-model="form.values.email"
         label="Email"
         type="email"
+        :maxlength="EMAIL_MAX"
         autocomplete="email"
         :error="form.errors.email"
         @blur="form.validateField('email')"

@@ -12,7 +12,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import type { Counterparty } from '@/stores/newTransaction'
 import { groupIban } from '@/utils/format'
-import { iban as ibanRule, normalizeIban, normalizeText, recipientName } from '@/validation/rules'
+import { NAME_MAX, iban as ibanRule, normalizeIban, normalizeText, recipientName } from '@/validation/rules'
 
 export interface ChosenCounterparty extends Counterparty {
   /** Save as a recipient with this name once the transaction is recorded. */
@@ -65,6 +65,7 @@ function continueWithIban() {
       v-model="query"
       label="Name or IBAN"
       autofocus
+      maxlength="100"
       placeholder="Search recipients or paste an IBAN"
       autocomplete="off"
       autocapitalize="characters"
@@ -85,7 +86,7 @@ function continueWithIban() {
           <span>Save to my recipients</span>
         </label>
         <div v-if="save" class="mt-3">
-          <BaseInput v-model="saveName" label="Recipient name" autocomplete="off" :error="saveNameError" />
+          <BaseInput v-model="saveName" label="Recipient name" autocomplete="off" :maxlength="NAME_MAX" :error="saveNameError" />
         </div>
       </div>
     </Transition>

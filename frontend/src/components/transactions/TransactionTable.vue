@@ -23,7 +23,7 @@ const emit = defineEmits<{ sort: [sort: SortOption]; retry: [] }>()
 const columns = computed<Column[]>(() => [
   { key: 'createdAt', label: 'Date', sortField: props.compact ? undefined : 'createdAt', hideOnCard: props.compact },
   { key: 'description', label: 'Description', cardTitle: true },
-  { key: 'counterpartyIban', label: 'Counterparty IBAN', hideOnCard: props.compact },
+  { key: 'counterpartyIban', label: 'Counterparty IBAN', cardLabel: 'IBAN', hideOnCard: props.compact },
   { key: 'currency', label: 'Currency', hideOnCard: true },
   { key: 'amount', label: 'Amount', align: 'right', sortField: props.compact ? undefined : 'amount', cardAside: true },
 ])

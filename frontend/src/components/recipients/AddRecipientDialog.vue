@@ -8,7 +8,7 @@ import BaseInput from '@/components/ui/BaseInput.vue'
 import { useForm } from '@/composables/useForm'
 import { useRecipients } from '@/composables/useRecipients'
 import { useToasts } from '@/stores/toasts'
-import { iban, normalizeIban, normalizeText, recipientName } from '@/validation/rules'
+import { IBAN_INPUT_MAX, NAME_MAX, filterIbanInput, iban, normalizeIban, normalizeText, recipientName } from '@/validation/rules'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -20,6 +20,15 @@ const form = useForm(
   {
     iban,
     name: recipientName,
+  },
+)
+
+// Only letters, digits and spaces can be typed into the IBAN.
+watch(
+  () => form.values.iban,
+  (typed) => {
+    const filtered = filterIbanInput(typed)
+    if (filtered !== typed) form.values.iban = filtered
   },
 )
 
@@ -45,6 +54,7 @@ async function onSubmit() {
       <BaseInput
         v-model="form.values.iban"
         label="IBAN"
+        :maxlength="IBAN_INPUT_MAX"
         placeholder="DE89 3704 0044 0532 0130 00"
         autocomplete="off"
         autocapitalize="characters"
@@ -57,6 +67,7 @@ async function onSubmit() {
       <BaseInput
         v-model="form.values.name"
         label="Name"
+        :maxlength="NAME_MAX"
         placeholder="e.g. Northside Lettings"
         autocomplete="off"
         :error="form.errors.name"

@@ -6,9 +6,10 @@
 import { computed, watch } from 'vue'
 import TransactionFilters from '@/components/transactions/TransactionFilters.vue'
 import TransactionTable from '@/components/transactions/TransactionTable.vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { PAGE_SIZES, useTransactions } from '@/composables/useTransactions'
-import AppLayout from '@/layouts/AppLayout.vue'
 import { useNewTransaction } from '@/stores/newTransaction'
 import { dayStart, formatDate } from '@/utils/format'
 
@@ -33,9 +34,20 @@ watch(() => newTransaction.recorded, () => void reloadMarkingNew())
 </script>
 
 <template>
-  <AppLayout>
-    <h1 class="text-2xl font-medium tracking-tight">Activity</h1>
-    <p class="num mt-1 min-h-5 text-muted" aria-live="polite">{{ summary }}</p>
+  <div>
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-medium tracking-tight">Activity</h1>
+        <p class="num mt-1 min-h-5 text-muted" aria-live="polite">{{ summary }}</p>
+      </div>
+      <!-- On phones the round button of the bottom bar does this. -->
+      <div class="hidden lg:block">
+        <BaseButton variant="primary" @click="newTransaction.open()">
+          <AppIcon name="plus" :size="18" />
+          New transaction
+        </BaseButton>
+      </div>
+    </div>
 
     <div class="mt-6 mb-4">
       <TransactionFilters :from="view.from" :to="view.to" @apply="update($event)" />
@@ -62,5 +74,5 @@ watch(() => newTransaction.recorded, () => void reloadMarkingNew())
         />
       </template>
     </TransactionTable>
-  </AppLayout>
+  </div>
 </template>

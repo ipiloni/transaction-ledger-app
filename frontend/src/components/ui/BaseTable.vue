@@ -21,6 +21,8 @@ export interface Column {
   cardTitle?: boolean
   /** Shown on phones at the right of the card's heading (an amount, an action), like a list row. */
   cardAside?: boolean
+  /** A shorter label for the phone cards, where the line is narrow. */
+  cardLabel?: string
 }
 
 export interface SortState {
@@ -182,7 +184,7 @@ const alignClass = (column: Column) => (column.align === 'right' ? 'text-right' 
             <dl v-if="columns.some((column) => !column.cardTitle && !column.cardAside && !column.hideOnCard)" class="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               <template v-for="column in columns" :key="column.key">
                 <template v-if="!column.cardTitle && !column.cardAside && !column.hideOnCard">
-                  <dt class="text-xs leading-5 text-muted">{{ column.label }}</dt>
+                  <dt class="text-xs leading-5 text-muted">{{ column.cardLabel ?? column.label }}</dt>
                   <dd class="min-w-0 text-right">
                     <slot :name="`cell-${column.key}`" :row="row">{{ row[column.key] }}</slot>
                   </dd>

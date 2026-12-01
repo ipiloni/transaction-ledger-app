@@ -4,6 +4,9 @@ import {
   dateRange,
   description,
   email,
+  filterAmountInput,
+  filterIbanInput,
+  fullName,
   hasValidChecksum,
   iban,
   newPassword,
@@ -11,6 +14,7 @@ import {
   normalizeIban,
   normalizeText,
   passwordChecks,
+  recipientName,
   required,
 } from './rules'
 
@@ -112,5 +116,38 @@ describe('other rules', () => {
     expect(dateRange('2026-02-01', '2026-01-01')).toMatch(/must not be after/)
     expect(dateRange('2026-01-01', '2026-01-01')).toBeNull()
     expect(dateRange('', '2026-01-01')).toBeNull()
+  })
+})
+
+describe('input filters', () => {
+  it('lets only letters, digits and spaces into an IBAN, up to 42 characters', () => {
+    expect(filterIbanInput('de89 3704-0044.0532/0130 00')).toBe('de89 3704004405320130 00')
+    expect(filterIbanInput('<script>')).toBe('script')
+    expect(filterIbanInput('A'.repeat(60))).toHaveLength(42)
+  })
+
+  it('lets only digits and one decimal separator into an amount', () => {
+    expect(filterAmountInput('1,250.50')).toBe('1,25050')
+    expect(filterAmountInput('12.5.6')).toBe('12.56')
+    expect(filterAmountInput('-1e3 EUR')).toBe('13')
+    expect(filterAmountInput('9'.repeat(30))).toHaveLength(20)
+    expect(filterAmountInput('')).toBe('')
+  })
+})
+
+describe('names', () => {
+  it('checks the holder name like the backend', () => {
+    expect(fullName('Jane Doe')).toBeNull()
+    expect(fullName("María José O'Neil-Peña")).toBeNull()
+    expect(fullName('')).toBe('is required')
+    expect(fullName('J')).toMatch(/between 2 and 100/)
+    expect(fullName('Jane1')).toMatch(/only letters/)
+  })
+
+  it('checks a recipient name as free text up to 100 characters', () => {
+    expect(recipientName('Acme Studio & Co.')).toBeNull()
+    expect(recipientName('  ')).toBe('is required')
+    expect(recipientName('a'.repeat(101))).toMatch(/at most 100/)
+    expect(recipientName('Line' + String.fromCharCode(10) + 'break')).toMatch(/unsupported/)
   })
 })

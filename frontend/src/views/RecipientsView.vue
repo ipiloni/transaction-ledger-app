@@ -12,7 +12,6 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseTable, { type Column } from '@/components/ui/BaseTable.vue'
 import { useRecipients } from '@/composables/useRecipients'
-import AppLayout from '@/layouts/AppLayout.vue'
 import { useNewTransaction } from '@/stores/newTransaction'
 import { useToasts } from '@/stores/toasts'
 import { formatDate, groupIban } from '@/utils/format'
@@ -31,7 +30,14 @@ const columns: Column[] = [
   { key: 'actions', label: 'Actions', align: 'right', cardAside: true },
 ]
 
-const rows = computed(() => recipients.saved.value)
+const query = ref('')
+/** Client-side search: a user holds at most 100 recipients, all already loaded. */
+const rows = computed(() => {
+  const text = query.value.trim().toLowerCase()
+  const compact = text.replace(/\s+/g, '').toUpperCase()
+  if (!text) return recipients.saved.value
+  return recipients.saved.value.filter((recipient) => recipient.name.toLowerCase().includes(text) || recipient.iban.includes(compact))
+})
 const summary = computed(() => {
   const count = recipients.saved.value.length
   return count === 1 ? '1 saved recipient' : `${count} saved recipients`
@@ -54,72 +60,84 @@ onMounted(() => void recipients.load())
 </script>
 
 <template>
-  <AppLayout>
-    <div class="max-w-4xl">
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 class="text-2xl font-medium tracking-tight">Recipients</h1>
-          <p class="num mt-1 min-h-5 text-muted">{{ recipients.loading.value && !rows.length ? ' ' : summary }}</p>
-        </div>
-        <BaseButton @click="adding = true">
-          <AppIcon name="plus" :size="18" />
-          Add recipient
-        </BaseButton>
+  <div>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-medium tracking-tight">Recipients</h1>
+        <p class="num mt-1 min-h-5 text-muted">{{ recipients.loading.value && !rows.length ? ' ' : summary }}</p>
       </div>
+      <BaseButton variant="primary" @click="adding = true">
+        <AppIcon name="plus" :size="18" />
+        Add recipient
+      </BaseButton>
+    </div>
 
-      <div class="mt-6">
-        <BaseTable
-          caption="Your saved recipients"
-          :columns="columns"
-          :rows="rows"
-          row-key="id"
-          :loading="recipients.loading.value && !rows.length"
-          :error="recipients.error.value"
-          empty-text="No recipients yet. Save the people and companies you deal with often."
-          :skeleton-rows="4"
-          @retry="recipients.load"
-        >
-          <template #cell-name="{ row }">
-            <span class="flex items-center gap-3">
-              <span class="hidden size-8 shrink-0 place-items-center rounded-full bg-tint text-xs font-semibold md:grid" aria-hidden="true">
-                {{ row.name.slice(0, 1).toUpperCase() }}
-              </span>
-              <span class="truncate">{{ row.name }}</span>
+    <div v-if="recipients.saved.value.length > 5" class="mt-6 max-w-sm">
+      <label class="relative block">
+        <span class="sr-only">Search recipients</span>
+        <AppIcon name="search" :size="18" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+        <input
+          v-model="query"
+          type="search"
+          maxlength="100"
+          placeholder="Search by name or IBAN"
+          class="h-9 w-full rounded-control border border-control bg-surface pr-3 pl-9 text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary"
+        />
+      </label>
+    </div>
+
+    <div :class="recipients.saved.value.length > 5 ? 'mt-4' : 'mt-6'">
+      <BaseTable
+        caption="Your saved recipients"
+        :columns="columns"
+        :rows="rows"
+        row-key="id"
+        :loading="recipients.loading.value && !rows.length"
+        :error="recipients.error.value"
+        :empty-text="query.trim() ? 'No recipient matches your search.' : 'No recipients yet. Save the people and companies you deal with often.'"
+        :skeleton-rows="4"
+        @retry="recipients.load"
+      >
+        <template #cell-name="{ row }">
+          <span class="flex items-center gap-3">
+            <span class="hidden size-8 shrink-0 place-items-center rounded-full bg-tint text-xs font-semibold md:grid" aria-hidden="true">
+              {{ row.name.slice(0, 1).toUpperCase() }}
             </span>
-          </template>
-          <template #cell-iban="{ row }">
-            <span class="font-mono text-[13px] text-muted md:whitespace-nowrap">{{ groupIban(row.iban) }}</span>
-          </template>
-          <template #cell-createdAt="{ row }">
-            <span class="num text-muted">{{ formatDate(row.createdAt) }}</span>
-          </template>
-          <template #cell-actions="{ row }">
-            <span class="inline-flex items-center justify-end gap-1">
-              <template v-if="confirming === row.id">
-                <span class="mr-1 text-muted">Remove?</span>
-                <BaseButton variant="ghost" @click="confirming = null">Keep</BaseButton>
-                <BaseButton variant="danger" :loading="deleting === row.id" @click="remove(row)">Remove</BaseButton>
-              </template>
-              <template v-else>
-                <BaseButton variant="ghost" @click="newTransaction.open({ iban: row.iban, name: row.name })">
-                  <AppIcon name="plus" :size="16" />
-                  Record
-                </BaseButton>
-                <button
-                  type="button"
-                  class="grid size-9 place-items-center rounded-control text-muted transition-colors duration-(--duration-fast) hover:bg-negative-bg hover:text-negative"
-                  :aria-label="`Remove ${row.name}`"
-                  @click="confirming = row.id"
-                >
-                  <AppIcon name="trash" :size="18" />
-                </button>
-              </template>
-            </span>
-          </template>
-        </BaseTable>
-      </div>
+            <span class="truncate">{{ row.name }}</span>
+          </span>
+        </template>
+        <template #cell-iban="{ row }">
+          <span class="font-mono text-[13px] text-muted md:whitespace-nowrap">{{ groupIban(row.iban) }}</span>
+        </template>
+        <template #cell-createdAt="{ row }">
+          <span class="num text-muted">{{ formatDate(row.createdAt) }}</span>
+        </template>
+        <template #cell-actions="{ row }">
+          <span class="inline-flex items-center justify-end gap-1">
+            <template v-if="confirming === row.id">
+              <span class="mr-1 text-muted">Remove?</span>
+              <BaseButton variant="ghost" @click="confirming = null">Keep</BaseButton>
+              <BaseButton variant="danger" :loading="deleting === row.id" @click="remove(row)">Remove</BaseButton>
+            </template>
+            <template v-else>
+              <BaseButton variant="ghost" @click="newTransaction.open({ iban: row.iban, name: row.name })">
+                <AppIcon name="plus" :size="16" />
+                Record
+              </BaseButton>
+              <button
+                type="button"
+                class="grid size-9 place-items-center rounded-control text-muted transition-colors duration-(--duration-fast) hover:bg-negative-bg hover:text-negative"
+                :aria-label="`Remove ${row.name}`"
+                @click="confirming = row.id"
+              >
+                <AppIcon name="trash" :size="18" />
+              </button>
+            </template>
+          </span>
+        </template>
+      </BaseTable>
     </div>
 
     <AddRecipientDialog v-model:open="adding" />
-  </AppLayout>
+  </div>
 </template>

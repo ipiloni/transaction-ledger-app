@@ -8,7 +8,6 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { usersApi } from '@/api/endpoints'
 import { useForm } from '@/composables/useForm'
-import AppLayout from '@/layouts/AppLayout.vue'
 import { useAuth } from '@/stores/auth'
 import { useToasts } from '@/stores/toasts'
 import { formatDate } from '@/utils/format'
@@ -51,7 +50,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <AppLayout>
+  <div>
     <h1 class="text-2xl font-medium tracking-tight">Account</h1>
     <p class="mt-1 text-muted">Signed in as {{ auth.user?.email }}</p>
 
@@ -116,5 +115,5 @@ async function onSubmit() {
         Sign out
       </BaseButton>
     </section>
-  </AppLayout>
+  </div>
 </template>
