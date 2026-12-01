@@ -50,6 +50,14 @@ class CorsAndHeadersIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void preflightForAPasswordChangeWithTheCsrfHeaderIsAllowed() throws Exception {
+        preflight(ALLOWED_ORIGIN, "PUT", "content-type,x-xsrf-token")
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Methods", containsString("PUT")))
+                .andExpect(header().string("Access-Control-Allow-Headers", containsString("x-xsrf-token")));
+    }
+
+    @Test
     void preflightFromAnUnknownOriginIsRejectedWithTheUniformBody() throws Exception {
         preflight(EVIL_ORIGIN, "POST", "authorization,content-type")
                 .andExpect(errorBody("CORS_ORIGIN_NOT_ALLOWED", 403))

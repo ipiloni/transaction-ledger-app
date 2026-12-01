@@ -1,8 +1,10 @@
 # Transaction Ledger
 
-A secure REST API for recording and reviewing financial transactions. Users register, log in with a JWT and can only ever see their own data.
+A secure ledger for recording and reviewing financial transactions: a REST API and a Vue web app. Users register, sign in and can only ever see their own data.
 
-**Stack:** Java 21, Spring Boot 4.2, Spring Security (OAuth2 resource server, HS256 JWT), Spring Data JPA / Hibernate 7, PostgreSQL 17, Resilience4j, Springdoc OpenAPI 3, JUnit 5, Mockito, Testcontainers, JaCoCo, Gradle (Kotlin DSL).
+**Backend:** Java 21, Spring Boot 4.2, Spring Security (OAuth2 resource server, HS256 JWT), Spring Data JPA / Hibernate 7, PostgreSQL 17, Resilience4j, Springdoc OpenAPI 3, JUnit 5, Mockito, Testcontainers, JaCoCo, Gradle (Kotlin DSL).
+
+**Frontend:** Vue 3 (`<script setup>`, TypeScript), Vite, Tailwind CSS 4, Pinia, Vue Router, Vitest, Playwright, served by nginx.
 
 ## Contents
 
@@ -12,6 +14,7 @@ A secure REST API for recording and reviewing financial transactions. Users regi
 - [API](#api)
 - [Error model](#error-model)
 - [Architecture](#architecture)
+- [Frontend](#frontend)
 - [Security](#security)
 - [Data and validation rules](#data-and-validation-rules)
 - [Pagination: offset vs keyset](#pagination-offset-vs-keyset)
@@ -19,6 +22,7 @@ A secure REST API for recording and reviewing financial transactions. Users regi
 - [Load testing](#load-testing)
 - [Configuration](#configuration)
 - [Next steps](#next-steps)
+- [Third-party data](#third-party-data)
 
 ## Quick start (Docker)
 
@@ -28,6 +32,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+- Web app: http://localhost:3000 (nginx serves the app and proxies `/api` to the backend)
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - OpenAPI spec: http://localhost:8080/v3/api-docs
@@ -48,6 +53,14 @@ export JWT_SECRET="$(openssl rand -base64 48)"
 
 The schema is created from `backend/src/main/resources/schema.sql` on startup. The script is idempotent. Hibernate runs with `ddl-auto=validate`, so it checks the schema but never changes it.
 
+The frontend needs Node 24. Vite proxies `/api` to `API_URL` (default `http://localhost:8080`), so the browser stays on one origin just like behind nginx:
+
+```bash
+cd frontend
+npm ci
+npm run dev        # http://localhost:5173
+```
+
 ## Tests and coverage
 
 ```bash
@@ -56,7 +69,7 @@ The schema is created from `backend/src/main/resources/schema.sql` on startup. T
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite (368 tests) measures about 98.7% line and 94% branch coverage.
+- `check` fails below **90% line / 85% branch** coverage. The current suite (425 tests) measures about 98.7% line and 93.5% branch coverage. It ran 5 times in a row with no failures.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
@@ -68,16 +81,38 @@ The schema is created from `backend/src/main/resources/schema.sql` on startup. T
 | CORS and headers | allowed vs unknown origin (preflight and actual request), disallowed methods and headers, exposed headers, security headers on success and on every kind of error, HSTS only over HTTPS, Swagger UI unaffected by the API CSP |
 | Security | BOLA in both directions, smuggled owner fields and query parameters, foreign ids, a token matrix (missing, expired, wrong key, tampered, `alg: none`, wrong issuer, non-UUID subject), no sessions, interleaved users |
 | Concurrency | simultaneous registrations with one email, parallel writes by different users, parallel retries with one idempotency key |
+| Passwords and session | common-password table (case, NFKC, probing, sizing), email-in-password rule, change password, session cookie attributes, CSRF required for cookie writes only, logout |
+
+Frontend:
+
+```bash
+cd frontend
+npm run typecheck && npm run lint
+npm run test:coverage   # Vitest unit + component tests; fails below 85% lines / 80% branches
+npm run build           # also fails if src/api/schema.ts no longer matches ../openapi.yaml
+
+# End-to-end against the real stack (desktop and phone viewports, no retries).
+# The suite registers several accounts, so give it a larger login budget:
+RATE_LIMIT_AUTH_PER_MINUTE=1000 docker compose up -d --build
+npx playwright install chromium   # or PW_CHANNEL=chrome to use an installed Chrome
+npm run test:e2e
+```
+
+- Vitest (112 tests, about 95% line and 93% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table, the form and every screen flow.
+- Playwright (8 runs: 4 journeys × desktop and phone): register with a common password refused inline, record transactions that appear without a reload, sort, filter by date, page, change the password, sign out, guarded routes, the cookie flags and no horizontal scrolling. It passed 3 times in a row.
 
 ## API
 
-All transaction and user endpoints require `Authorization: Bearer <token>`.
+All endpoints except register, login and logout require authentication: `Authorization: Bearer <token>` for API clients, or the session cookie set by login for browsers (see [Security](#security)).
 
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/api/v1/auth/register` | Create an account (201) |
-| `POST` | `/api/v1/auth/login` | Get a JWT (200) |
+| `POST` | `/api/v1/auth/login` | Get a JWT (200); also sets the session cookie |
+| `POST` | `/api/v1/auth/logout` | Clear the session cookie (204) |
 | `GET` | `/api/v1/users/me` | Current user profile |
+| `PUT` | `/api/v1/users/me/password` | Change the password (204) |
+| `GET` | `/api/v1/currencies` | Supported currencies and their decimal places |
 | `POST` | `/api/v1/transactions` | Record a transaction (201; 200 on idempotent replay) |
 | `GET` | `/api/v1/transactions` | Paginated history with optional date range |
 | `GET` | `/api/v1/transactions/{id}` | One transaction (404 if missing **or** not yours) |
@@ -143,10 +178,12 @@ Clients should branch on `code`. Messages are fixed or built from our own constr
 | `MALFORMED_REQUEST` | 400 | Invalid JSON, wrong JSON type, unknown field, rejected URL |
 | `INVALID_PARAMETER` | 400 | Bad query, path or header parameter |
 | `INVALID_DATE_RANGE` | 400 | `from` is after `to` |
+| `CURRENT_PASSWORD_INCORRECT` | 400 | Password change with a wrong current password (not a 401, so the session survives) |
 | `UNAUTHORIZED` | 401 | Missing, invalid or expired token |
 | `INVALID_CREDENTIALS` | 401 | Wrong email or password |
 | `FORBIDDEN` | 403 | Authenticated but not allowed |
 | `CORS_ORIGIN_NOT_ALLOWED` | 403 | Browser request from an origin, method or header outside the CORS policy |
+| `CSRF_TOKEN_INVALID` | 403 | Cookie-authenticated write without a matching `X-XSRF-TOKEN` header |
 | `TRANSACTION_NOT_FOUND` / `RESOURCE_NOT_FOUND` | 404 | Unknown or foreign transaction / unknown path |
 | `METHOD_NOT_ALLOWED` | 405 | |
 | `NOT_ACCEPTABLE` | 406 | Client does not accept JSON |
@@ -162,14 +199,22 @@ Clients should branch on `code`. Messages are fixed or built from our own constr
 ## Architecture
 
 ```
+browser ──► nginx (frontend container, :3000)
+              ├── /         built Vue app (static, CSP 'self')
+              └── /api/*  ──► Spring Boot backend (:8080) ──► PostgreSQL 17
+```
+
+nginx puts the app and the API on one origin, so the session cookie is first-party and no CORS is involved. It overwrites `X-Forwarded-For` with the real peer address and the backend trusts it only from private-network proxies (`SERVER_FORWARD_HEADERS_STRATEGY=native`), so per-IP rate limits still apply per client and a client cannot spoof its IP. This was checked with separate client containers.
+
+```
 backend/src/main/java/com/ipiloni/transactionledgerapp
 ├── controller   *Api interfaces (HTTP contract + OpenAPI docs) and thin controllers implementing them
 ├── service      use cases and transaction boundaries
 ├── repository   Spring Data interfaces (owner-scoped queries only)
 ├── entity       JPA entities (User, Transaction, TransactionDirection)
 ├── dto          request/response records, sort whitelist, validation patterns
-├── validation   @Iban and @IsoCurrency constraints
-├── security     JWT issuing, user lookup, 401/403 handlers
+├── validation   @Iban, @IsoCurrency and @NotCommonPassword constraints
+├── security     JWT issuing, session cookie, CSRF, user lookup, 401/403 handlers
 ├── exception    ErrorCode catalogue, ApiException, ErrorResponse, GlobalExceptionHandler
 ├── web          request-id, rate-limit and load-shedding filters, error writer, /error controller
 └── config       security, OpenAPI, resilience, Jackson and application properties
@@ -183,6 +228,28 @@ Design decisions:
 - **Contract separated from behavior.** Each controller implements an `*Api` interface (`TransactionApi`, `AuthApi`, `UserApi`) that holds the routes, parameters, validation and every OpenAPI annotation. Controllers only contain the logic. The contract is also exported to `openapi.yaml` at the repository root on every test run, so it is versioned, reviewable in diffs and ready for frontend client generation.
 - **Owner-scoped repository.** `TransactionRepository` extends the bare `Repository` rather than `JpaRepository`. That way `findAll()` / `findById()` simply don't exist, so the code can't read data without an owner filter by mistake.
 
+## Frontend
+
+```
+frontend/src
+├── styles/theme.css   the only place for colours, fonts, radii, shadows and motion
+├── api/               fetch client, endpoints, types generated from ../openapi.yaml
+├── validation/        client rules mirroring the backend (amount, IBAN mod-97, description, password)
+├── stores/            Pinia: auth session, toasts
+├── composables/       useForm, useTransactions (state ↔ URL), useCurrencies
+├── components/ui/     BaseButton, BaseField, BaseInput, BaseSelect, BaseDialog, BaseTable, BasePagination, ToastHost
+├── components/        transaction table, filters and form; password checklist
+├── layouts/, views/   app shell; transactions, account, login, register, not found
+└── router/            lazy routes and guards (auth-only → /login?redirect=…, guest-only → /)
+```
+
+- **Theming.** `theme.css` declares Tailwind 4 `@theme` tokens: white `#FFFFFF`, sky `#C6D7FF`, primary `#3C32F9` and near-black ink, with every other shade derived by `color-mix()`. Components only use these tokens, so changing a value there restyles the whole app. Motion durations live there too and drop to 0 under `prefers-reduced-motion`. Fonts (Geist, Geist Mono) are self-hosted.
+- **One table format.** Every table is `BaseTable`: sortable headers with `aria-sort`, loading skeleton, empty and error states, a real `<table>` from `md` up and labelled cards on phones, always with `BasePagination`.
+- **Transactions screen.** Sorting, paging and the date range are server-side and live in the URL, so a reload or a shared link keeps them. New transactions are created in a dialog with a fresh `Idempotency-Key` per form, and the list refreshes without a page reload. When sorted by date, rows are grouped by day.
+- **Exact amounts.** JSON numbers like `12345678901234.56` lose precision as JavaScript doubles, so the client reads `amount` as a string and sends the validated digits back unquoted.
+- **Errors.** One client maps the uniform error body: `VALIDATION_FAILED` goes inline under the matching field, a 401 returns to sign-in with a "session expired" message, and other errors (403, 409, 422, 429 with `Retry-After`, 5xx, network) become toasts.
+- **Contract.** `npm run gen:api` regenerates `src/api/schema.ts` from `openapi.yaml`, and the build fails if they drift apart.
+
 ## Security
 
 - **Authentication:** stateless JWT (HS256) issued by `/auth/login`, with a 1-hour default lifetime.
@@ -190,6 +257,9 @@ Design decisions:
   - Validation checks the signature with our key and the HS256 algorithm only (so `alg: none` is rejected), plus expiry (30 s clock skew), issuer and a UUID-shaped subject.
   - The signing secret comes from `JWT_SECRET`. Startup fails if it is shorter than 32 bytes.
 - **Passwords** are stored as BCrypt hashes. They must be 12–72 characters and at most 72 bytes in UTF-8, because BCrypt ignores anything past 72 bytes. Login goes through Spring's `DaoAuthenticationProvider`, which does a dummy hash for unknown emails so timing does not reveal which accounts exist. Wrong-email and wrong-password responses are identical.
+  - On registration and on password change, the password must not be one of the 100,000 most common passwords (OWASP ASVS 2.1.7, NIST 800-63B) and must not contain the email's local part (4+ characters).
+  - The list is the NCSC top 100k from SecLists (MIT licence, `backend/src/main/resources/security/`). Only the 1,197 entries that could pass the length policy are loaded, as 64-bit FNV-1a hashes in an open-addressing `long[]` table: an O(1) lookup that allocates nothing. Entries and candidates are normalized the same way (NFKC, lower case), so `PASSWORD123…` and full-width variants match too.
+  - Changing the password needs the current one and uses the strict per-IP login budget. Tokens issued before the change stay valid until they expire (1 h by default); there is no revocation list.
 - **BOLA prevention:**
   - The owner always comes from the validated token. No endpoint accepts a user id, and unknown JSON fields such as `userId` are rejected.
   - Every read filters by owner in SQL.
@@ -199,8 +269,9 @@ Design decisions:
   - All queries use bound parameters.
   - Jackson rejects numbers sent as strings, enum ordinals, trailing tokens, deep nesting and oversized values.
 - **Transport and session:**
-  - No HTTP sessions or cookies, so CSRF protection is off.
-  - CORS allows only `CORS_ALLOWED_ORIGINS`, the methods `GET`/`POST`/`OPTIONS` and the headers `Authorization`, `Content-Type`, `Idempotency-Key` and `X-Request-Id`. There are no credentials (cookies), and preflights are cached for 1 h. It exposes `Location`, `Retry-After`, `Idempotent-Replayed` and `X-Request-Id` to the frontend. Anything else gets `403 CORS_ORIGIN_NOT_ALLOWED` in the uniform error format.
+  - No server-side sessions. Browsers keep the JWT in a `__Host-ledger_session` cookie that is `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/`, so scripts can never read it. The `Authorization` header wins when both are present, and the cookie is ignored on `/auth/*` so an expired one cannot block a new login. Logout expires the cookie.
+  - CSRF uses a double-submit token (`XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header). It is required only for writes authenticated by the cookie; Bearer clients and login/register are not affected, and the token cookie is only issued to browser sessions.
+  - CORS allows only `CORS_ALLOWED_ORIGINS`, the methods `GET`/`POST`/`PUT`/`OPTIONS` and the headers `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Request-Id` and `X-XSRF-TOKEN`. There are no credentials (cookies), and preflights are cached for 1 h. It exposes `Location`, `Retry-After`, `Idempotent-Replayed` and `X-Request-Id` to the frontend. Anything else gets `403 CORS_ORIGIN_NOT_ALLOWED` in the uniform error format.
   - Security headers on API responses:
     - `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
     - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (API paths only, so Swagger UI still works);
@@ -339,8 +410,9 @@ The fixes were the in-flight limit, the bulkhead, the memory caps and lowering t
 | `CB_FAILURE_RATE_THRESHOLD`, `CB_SLIDING_WINDOW_SIZE`, `CB_MINIMUM_NUMBER_OF_CALLS`, `CB_WAIT_IN_OPEN_STATE`, `CB_PERMITTED_CALLS_IN_HALF_OPEN` | `50`, `20`, `10`, `30s`, `3` | Circuit breaker |
 | `SERVER_MAX_CONNECTIONS` | `8192` | Open HTTP connections |
 | `SERVER_PORT` | `8080` | HTTP port |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | `none` | `native` behind a trusted proxy (set in compose): client IP and scheme come from `X-Forwarded-*` sent by private-network proxies only |
 
-Docker Compose reads `.env` (see `.env.example`): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above.
+Docker Compose reads `.env` (see `.env.example`): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `FRONTEND_PORT` (default `3000`), `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above. The frontend container is non-root nginx with a read-only filesystem, 64 MB of memory and half a CPU.
 
 The `test` profile (`application-test.yml`) uses a test-only secret, and its datasource is always replaced by the Testcontainers database, so tests can never reach a real one. In production, consider `springdoc.api-docs.enabled=false`.
 
@@ -348,9 +420,13 @@ The `test` profile (`application-test.yml`) uses a test-only secret, and its dat
 
 - `GET /transactions/summary`: per-currency totals by direction, as a single `GROUP BY` on the existing index.
 - Keyset pagination (`cursor` parameter), CSV export.
-- Refresh tokens and logout (token denylist). Today, access tokens are short-lived and cannot be revoked before they expire.
+- Refresh tokens and a token denylist. Today, logout clears the cookie and a password change does not end other sessions: access tokens are short-lived but cannot be revoked before they expire.
 - Edge protection (CDN/WAF, gateway rate and connection limits) and distributed rate limiting (gateway or Redis) when running more than one instance.
 - Metrics for rejections and resilience state (Micrometer + Prometheus). Flood-prone rejections log at DEBUG, so metrics should be the way to watch attack volume.
 - Accounts as a separate entity if one user needs several ledgers.
 - A jlink-trimmed runtime image to save roughly 100 MB.
-- The frontend (Vue 3 + Tailwind CSS 4) and its service in `docker-compose.yml`.
+- TLS termination in front of nginx (the session cookie is `Secure`; browsers only accept it over plain HTTP on `localhost`).
+
+## Third-party data
+
+`backend/src/main/resources/security/common-passwords.txt` is the NCSC "100k most used passwords" list from [SecLists](https://github.com/danielmiessler/SecLists), MIT licence (copy alongside it).

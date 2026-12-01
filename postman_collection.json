@@ -1,19 +1,44 @@
 {
   "info": {
     "name": "Transaction Ledger API",
-    "description": "Register, log in (the token is stored automatically), then record and query transactions. Set baseUrl if the API does not run on localhost:8080.",
+    "description": "Register, log in (the token is stored automatically), then record and query transactions. Set baseUrl if the API does not run on localhost:8080. Browsers use the session cookie instead; Postman sends the Bearer token, so no CSRF header is needed. Run 'Change password' last: it switches the account to newPassword.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:8080" },
-    { "key": "email", "value": "jane.doe@example.com" },
-    { "key": "password", "value": "correct-horse-battery" },
-    { "key": "token", "value": "" },
-    { "key": "transactionId", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "email",
+      "value": "jane.doe@example.com"
+    },
+    {
+      "key": "password",
+      "value": "correct-horse-battery"
+    },
+    {
+      "key": "newPassword",
+      "value": "quiet-orchard-lantern"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "transactionId",
+      "value": ""
+    }
   ],
   "auth": {
     "type": "bearer",
-    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -22,11 +47,21 @@
         {
           "name": "Register",
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/register",
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
           }
         },
         {
@@ -44,31 +79,64 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/login",
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
           }
         },
         {
           "name": "Login with wrong password (401)",
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/login",
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"not-the-right-password\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"not-the-right-password\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Logout (clears the session cookie, 204)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout"
           }
         }
       ]
     },
     {
-      "name": "Users",
+      "name": "Currencies",
       "item": [
         {
-          "name": "Me",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/users/me" }
+          "name": "Supported currencies",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/currencies"
+          }
         }
       ]
     },
@@ -82,7 +150,9 @@
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
-                "exec": ["if (!pm.collectionVariables.get('idempotencyKey')) { pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}')); }"]
+                "exec": [
+                  "if (!pm.collectionVariables.get('idempotencyKey')) { pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}')); }"
+                ]
               }
             },
             {
@@ -99,25 +169,46 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}", "description": "Send the same key again to get the original transaction back (200, Idempotent-Replayed: true)" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}",
+                "description": "Send the same key again to get the original transaction back (200, Idempotent-Replayed: true)"
+              }
             ],
             "url": "{{baseUrl}}/api/v1/transactions",
-            "body": { "mode": "raw", "raw": "{\n  \"direction\": \"DEBIT\",\n  \"amount\": 1250.50,\n  \"currency\": \"EUR\",\n  \"description\": \"Monthly rent payment\",\n  \"counterpartyIban\": \"DE89370400440532013000\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"direction\": \"DEBIT\",\n  \"amount\": 1250.50,\n  \"currency\": \"EUR\",\n  \"description\": \"Monthly rent payment\",\n  \"counterpartyIban\": \"DE89370400440532013000\"\n}"
+            }
           }
         },
         {
           "name": "Create with invalid data (400)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/transactions",
-            "body": { "mode": "raw", "raw": "{\n  \"direction\": \"DEBIT\",\n  \"amount\": -5,\n  \"currency\": \"XYZ\",\n  \"description\": \"\",\n  \"counterpartyIban\": \"DE00\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"direction\": \"DEBIT\",\n  \"amount\": -5,\n  \"currency\": \"XYZ\",\n  \"description\": \"\",\n  \"counterpartyIban\": \"DE00\"\n}"
+            }
           }
         },
         {
           "name": "Get by id",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}"
+          }
         },
         {
           "name": "List (paginated, newest first)",
@@ -125,12 +216,27 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/v1/transactions?page=0&size=20&sort=createdAt,desc",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "transactions"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions"
+              ],
               "query": [
-                { "key": "page", "value": "0" },
-                { "key": "size", "value": "20" },
-                { "key": "sort", "value": "createdAt,desc" }
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "createdAt,desc"
+                }
               ]
             }
           }
@@ -141,19 +247,86 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/v1/transactions?from=2026-01-01T00:00:00Z&to=2026-12-31T23:59:59Z&sort=amount,desc",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "transactions"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions"
+              ],
               "query": [
-                { "key": "from", "value": "2026-01-01T00:00:00Z" },
-                { "key": "to", "value": "2026-12-31T23:59:59Z" },
-                { "key": "sort", "value": "amount,desc" }
+                {
+                  "key": "from",
+                  "value": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31T23:59:59Z"
+                },
+                {
+                  "key": "sort",
+                  "value": "amount,desc"
+                }
               ]
             }
           }
         },
         {
           "name": "List without token (401)",
-          "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/api/v1/transactions" }
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/transactions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/users/me"
+          }
+        },
+        {
+          "name": "Change password to a common one (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/me/password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"qwerty123456\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Change password (204)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/me/password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+            }
+          }
         }
       ]
     }
