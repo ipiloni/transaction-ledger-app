@@ -40,6 +40,8 @@ docker compose up -d --build
 
 PostgreSQL keeps its data in the `ledger-pgdata` volume. It is only reachable from `127.0.0.1`. `docker compose down -v` removes the volume.
 
+`POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` are applied only when that volume is first created. If you change them afterwards, the existing database keeps the old credentials: postgres stays unhealthy (its healthcheck logs in as the configured user) and the backend does not start. Recreate the volume with `docker compose down -v` (this deletes the data) or set the old values back.
+
 ## Running locally
 
 Requires JDK 21, plus Docker for the database and the tests.
