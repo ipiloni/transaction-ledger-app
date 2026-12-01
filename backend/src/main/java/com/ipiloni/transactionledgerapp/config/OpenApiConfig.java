@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -61,8 +62,21 @@ public class OpenApiConfig {
             Schema<?> codeProperty = (Schema<?>) errorSchema.getProperties().get("code");
             codeProperty.setDescription("Stable machine-readable error code. One of: " + errorCodes());
             openApi.getComponents().addSchemas("ErrorResponse", errorSchema);
+            markResponseFieldsRequired(openApi.getComponents().getSchemas());
             openApi.getPaths().values().forEach(path -> path.readOperations().forEach(this::addErrorResponses));
         };
+    }
+
+    /**
+     * Response records always carry every field, so the contract says so: generated clients (the
+     * frontend's TypeScript types) then get non-optional fields instead of guarding against absent ones.
+     */
+    private static void markResponseFieldsRequired(Map<String, Schema> schemas) {
+        schemas.forEach((name, schema) -> {
+            if (name.endsWith("Response") && schema.getProperties() != null) {
+                schema.setRequired(List.copyOf(schema.getProperties().keySet()));
+            }
+        });
     }
 
     private void addErrorResponses(Operation operation) {

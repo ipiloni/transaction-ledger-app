@@ -14,13 +14,68 @@ servers:
 - url: http://localhost
   description: Generated server url
 tags:
+- name: Users
+  description: Authenticated user profile and password
 - name: Transactions
   description: Record and review the authenticated user's transactions
 - name: Authentication
-  description: Account registration and token issuance (public)
-- name: Users
-  description: Authenticated user profile
+  description: "Account registration, login and logout (public)"
+- name: Reference data
+  description: Values clients need to build valid requests
 paths:
+  /api/v1/users/me/password:
+    put:
+      tags:
+      - Users
+      summary: Change the authenticated user's password
+      description: "Requires the current password. The new one follows the registration\
+        \ rules, must not be a common password or contain the email, and must differ\
+        \ from the current one. Tokens issued before the change remain valid until\
+        \ they expire. Rate limited per client IP like login."
+      operationId: changePassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+        required: true
+      responses:
+        "204":
+          description: Password changed
+        "400":
+          description: Current password incorrect (CURRENT_PASSWORD_INCORRECT) or
+            invalid new password (VALIDATION_FAILED)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
   /api/v1/transactions:
     get:
       tags:
@@ -85,12 +140,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PageResponseTransactionResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -98,8 +147,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -107,6 +156,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -176,12 +231,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -189,8 +238,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -198,6 +247,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -216,8 +271,9 @@ paths:
       - Authentication
       summary: Register a new account
       description: "Email is trimmed and lower-cased and must be unique. Password:\
-        \ 12-72 characters (at most 72 bytes in UTF-8, the BCrypt limit). Passwords\
-        \ are stored as BCrypt hashes only."
+        \ 12-72 characters (at most 72 bytes in UTF-8, the BCrypt limit), not one\
+        \ of the most common passwords and not containing the email. Passwords are\
+        \ stored as BCrypt hashes only."
       operationId: register
       requestBody:
         content:
@@ -238,12 +294,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -251,8 +301,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -264,14 +314,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Authentication
+      summary: Log out
+      description: "Deletes the session cookie. Tokens are stateless JWTs, so a token\
+        \ copied elsewhere stays valid until it expires."
+      operationId: logout
+      responses:
+        "204":
+          description: Session cookie cleared
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/login:
     post:
       tags:
       - Authentication
-      summary: Log in and obtain a JWT
-      description: "Returns a signed HS256 access token. Wrong email and wrong password\
-        \ produce the same response, so accounts cannot be enumerated. Rate limited\
-        \ per client IP."
+      summary: Log in
+      description: "Returns a signed HS256 access token for API clients (send it as\
+        \ 'Authorization: Bearer') and also sets it in an HttpOnly, Secure, SameSite=Strict\
+        \ session cookie for browsers, which never need to read it. Wrong email and\
+        \ wrong password produce the same response, so accounts cannot be enumerated.\
+        \ Rate limited per client IP."
       operationId: login
       requestBody:
         content:
@@ -282,18 +377,17 @@ paths:
       responses:
         "200":
           description: Authenticated
+          headers:
+            Set-Cookie:
+              description: __Host-ledger_session=<token>; HttpOnly; Secure; SameSite=Strict;
+                Path=/
+              style: simple
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
         "401":
           description: Invalid email or password (INVALID_CREDENTIALS)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -305,8 +399,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -314,6 +408,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -331,12 +431,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -344,8 +438,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -353,6 +447,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -394,15 +494,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
@@ -413,9 +520,54 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/currencies:
+    get:
+      tags:
+      - Reference data
+      summary: List supported currencies
+      description: "The currencies a transaction may use, with the decimal places\
+        \ each one allows. Clients should use this list instead of hard-coding one,\
+        \ so both sides always agree."
+      operationId: list_1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CurrencyResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -436,12 +588,6 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -449,8 +595,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -458,6 +604,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -469,12 +621,6 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -482,8 +628,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -491,6 +637,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -502,12 +654,6 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -515,8 +661,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -524,6 +670,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -535,12 +687,6 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -548,8 +694,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -557,6 +703,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -568,12 +720,6 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -581,8 +727,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -590,6 +736,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -601,12 +753,6 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -614,8 +760,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -623,6 +769,12 @@ paths:
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
@@ -634,12 +786,6 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
@@ -647,8 +793,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -660,8 +806,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
+    ChangePasswordRequest:
+      type: object
+      description: Password change for the authenticated user
+      properties:
+        currentPassword:
+          type: string
+          description: The password in use today
+          maxLength: 72
+          minLength: 0
+          writeOnly: true
+        newPassword:
+          type: string
+          description: "Same rules as registration: 12 to 72 characters (at most 72\
+            \ bytes in UTF-8) after Unicode NFKC normalization, not a common password,\
+            \ not containing the email, and different from the current one"
+          maxLength: 72
+          minLength: 12
+          pattern: "^\\P{Cc}*$"
+          writeOnly: true
+      required:
+      - currentPassword
+      - newPassword
     CreateTransactionRequest:
       type: object
       description: Transaction to record for the authenticated user
@@ -674,7 +848,8 @@ components:
           - CREDIT
           example: DEBIT
         amount:
-          type: string
+          type: number
+          format: decimal
           description: "Strictly positive amount. Up to 15 integer digits; decimals\
             \ may not exceed the currency's minor units (EUR 2, JPY 0, KWD 3). Never\
             \ rounded."
@@ -723,7 +898,8 @@ components:
           - CREDIT
           example: DEBIT
         amount:
-          type: string
+          type: number
+          format: decimal
           example: 1250.5
         currency:
           type: string
@@ -738,6 +914,14 @@ components:
           type: string
           format: date-time
           example: 2026-12-01T09:00:00Z
+      required:
+      - amount
+      - counterpartyIban
+      - createdAt
+      - currency
+      - description
+      - direction
+      - id
     RegisterRequest:
       type: object
       description: New account credentials
@@ -752,7 +936,8 @@ components:
         password:
           type: string
           description: "12 to 72 characters (and at most 72 bytes in UTF-8) after\
-            \ Unicode NFKC normalization, no control characters"
+            \ Unicode NFKC normalization, no control characters, not one of the most\
+            \ common passwords and not containing the email"
           example: correct-horse-battery-staple
           maxLength: 72
           minLength: 12
@@ -776,6 +961,10 @@ components:
           type: string
           format: date-time
           example: 2026-12-01T09:00:00Z
+      required:
+      - createdAt
+      - email
+      - id
     LoginRequest:
       type: object
       description: Login credentials
@@ -809,6 +998,10 @@ components:
           format: int64
           description: Seconds until the token expires
           example: 3600
+      required:
+      - accessToken
+      - expiresIn
+      - tokenType
     PageResponseTransactionResponse:
       type: object
       description: One page of results plus pagination metadata
@@ -839,17 +1032,41 @@ components:
           type: boolean
         last:
           type: boolean
+      required:
+      - content
+      - first
+      - last
+      - page
+      - size
+      - totalElements
+      - totalPages
+    CurrencyResponse:
+      type: object
+      description: A currency the ledger accepts
+      properties:
+        code:
+          type: string
+          description: ISO 4217 code
+          example: EUR
+        minorUnits:
+          type: integer
+          format: int32
+          description: Maximum decimal places an amount may have
+          example: 2
+      required:
+      - code
+      - minorUnits
     ErrorResponse:
       description: Uniform error body returned by every failing request
       properties:
         code:
           type: string
           description: "Stable machine-readable error code. One of: VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER, INVALID_DATE_RANGE, UNAUTHORIZED,\
-            \ INVALID_CREDENTIALS, FORBIDDEN, CORS_ORIGIN_NOT_ALLOWED, TRANSACTION_NOT_FOUND,\
-            \ RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED, PAYLOAD_TOO_LARGE,\
-            \ UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, TOO_MANY_REQUESTS,\
-            \ SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR"
+            \ MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE,\
+            \ UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED,\
+            \ TRANSACTION_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED,\
+            \ PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED,\
+            \ TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR"
           example: VALIDATION_FAILED
         statusCode:
           type: integer
@@ -865,6 +1082,11 @@ components:
           format: date-time
           description: UTC time the error was produced
           example: 2026-12-01T09:00:00Z
+      required:
+      - code
+      - message
+      - statusCode
+      - timestamp
   securitySchemes:
     bearerAuth:
       type: http
