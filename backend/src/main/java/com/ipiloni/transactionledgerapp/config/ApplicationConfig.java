@@ -9,6 +9,7 @@ import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.type.LogicalType;
 
 import java.time.Clock;
@@ -23,14 +24,16 @@ public class ApplicationConfig {
     }
 
     /**
-     * Strict JSON input: unknown properties (e.g. a smuggled "userId") are rejected and numbers or
-     * booleans sent as strings (e.g. {@code "amount": "100"}) are not silently converted.
+     * Strict JSON input: unknown properties (e.g. a smuggled "userId") are rejected, numbers or
+     * booleans sent as strings (e.g. {@code "amount": "100"}) are not silently converted and enums
+     * cannot be given as ordinals.
      */
     @Bean
     JsonMapperBuilderCustomizer strictJsonInput() {
         return builder -> {
             builder.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
                     DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+            builder.enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS); // "direction": 1 must not mean CREDIT
             for (LogicalType type : new LogicalType[]{LogicalType.Float, LogicalType.Integer, LogicalType.Boolean}) {
                 builder.withCoercionConfig(type, config -> config
                         .setCoercion(CoercionInputShape.String, CoercionAction.Fail)

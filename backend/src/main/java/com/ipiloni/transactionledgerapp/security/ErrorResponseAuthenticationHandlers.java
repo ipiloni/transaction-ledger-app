@@ -10,16 +10,20 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthen
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
 /**
- * 401 and 403 responses produced by Spring Security. The standard bearer-token handlers still set
- * the RFC 6750 {@code WWW-Authenticate} header; the body is the uniform error response.
+ * Errors produced by Spring Security before a request reaches MVC: 401, 403 and requests rejected
+ * by the HTTP firewall (e.g. encoded path traversal). The standard bearer-token handlers still set the
+ * RFC 6750 {@code WWW-Authenticate} header; the body is always the uniform error response.
  */
 @Component
-public class ErrorResponseAuthenticationHandlers implements AuthenticationEntryPoint, AccessDeniedHandler {
+public class ErrorResponseAuthenticationHandlers
+        implements AuthenticationEntryPoint, AccessDeniedHandler, RequestRejectedHandler {
 
     private final ErrorResponseWriter writer;
     private final BearerTokenAuthenticationEntryPoint bearerEntryPoint = new BearerTokenAuthenticationEntryPoint();
@@ -41,5 +45,11 @@ public class ErrorResponseAuthenticationHandlers implements AuthenticationEntryP
                        AccessDeniedException exception) throws IOException {
         bearerAccessDenied.handle(request, response, exception);
         writer.write(ErrorCode.FORBIDDEN, request, response, exception);
+    }
+
+    @Override
+    public void handle(HttpServletRequest request, HttpServletResponse response,
+                       RequestRejectedException exception) throws IOException {
+        writer.write(ErrorCode.MALFORMED_REQUEST, request, response, exception);
     }
 }
