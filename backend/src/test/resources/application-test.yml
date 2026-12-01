@@ -1,0 +1,21 @@
+# Test profile: the datasource is always replaced by the Testcontainers PostgreSQL
+# instance (@ServiceConnection). The values below only exist so placeholders resolve
+# and can never point at a real database.
+spring:
+  datasource:
+    url: jdbc:postgresql://invalid-host-for-tests:5432/never
+    username: test
+    password: test
+
+app:
+  jwt:
+    secret: test-only-secret-key-with-at-least-32-bytes-0123456789
+    issuer: transaction-ledger-app-test
+    ttl: PT15M
+  rate-limit:
+    auth-per-minute: 10000
+    api-per-minute: 10000
+
+logging:
+  level:
+    com.ipiloni.transactionledgerapp: DEBUG
