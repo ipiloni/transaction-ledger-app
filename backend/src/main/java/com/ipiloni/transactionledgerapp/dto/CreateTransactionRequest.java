@@ -25,7 +25,7 @@ public record CreateTransactionRequest(
 
         @Schema(description = "Strictly positive amount. Up to 15 integer digits; decimals may not exceed "
                 + "the currency's minor units (EUR 2, JPY 0, KWD 3). Never rounded.",
-                example = "1250.50", types = {"number"}, format = "decimal")
+                example = "1250.50", type = "number", format = "decimal")
         @NotNull @Positive @Digits(integer = 15, fraction = 4)
         BigDecimal amount,
 

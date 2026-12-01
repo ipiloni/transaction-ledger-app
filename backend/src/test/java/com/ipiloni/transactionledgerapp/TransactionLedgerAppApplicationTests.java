@@ -41,7 +41,7 @@ class TransactionLedgerAppApplicationTests extends AbstractIntegrationTest {
         String yaml = mockMvc.perform(get("/v3/api-docs.yaml"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(yaml).contains("openapi: 3").contains("/api/v1/transactions").contains("ErrorResponse");
+        assertThat(yaml).startsWith("openapi: 3.0.").contains("/api/v1/transactions").contains("ErrorResponse");
         java.nio.file.Files.writeString(java.nio.file.Path.of("..", "openapi.yaml"), yaml);
     }
 

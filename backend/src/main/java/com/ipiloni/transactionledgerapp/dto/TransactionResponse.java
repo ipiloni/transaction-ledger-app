@@ -15,12 +15,12 @@ import java.util.UUID;
 public record TransactionResponse(
         @Schema(example = "3f1c2b0e-8a4d-4c1e-9b7a-2d5e6f708192") UUID id,
         @Schema(example = "DEBIT") TransactionDirection direction,
-        @Schema(example = "1250.50", types = {"number"}, format = "decimal") BigDecimal amount,
+        @Schema(example = "1250.50", type = "number", format = "decimal") BigDecimal amount,
         @Schema(example = "EUR") String currency,
         @Schema(example = "Monthly rent payment") String description,
         @Schema(example = "DE89370400440532013000") String counterpartyIban,
         @Schema(description = "The saved recipient's name when the counterparty IBAN is one of the user's "
-                + "recipients", example = "Northside Lettings", types = {"string", "null"}) String counterpartyName,
+                + "recipients", example = "Northside Lettings", nullable = true) String counterpartyName,
         @Schema(example = "2026-12-01T09:00:00Z") Instant createdAt) {
 
     /**

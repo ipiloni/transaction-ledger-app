@@ -14,7 +14,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ledger}
       POSTGRES_USER: ${POSTGRES_USER:-ledger}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ledger}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -38,8 +38,8 @@ services:
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ledger}
       DB_USERNAME: ${POSTGRES_USER:-ledger}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 bytes)}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-ledger}
+      JWT_SECRET: ${JWT_SECRET:-local-demo-jwt-secret-not-for-production}
       JWT_TTL: ${JWT_TTL:-PT1H}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
       RATE_LIMIT_AUTH_PER_MINUTE: ${RATE_LIMIT_AUTH_PER_MINUTE:-10}
@@ -49,8 +49,10 @@ services:
       # Behind the frontend's nginx: take the client IP from X-Forwarded-For set by that trusted proxy,
       # so per-IP rate limits apply per user and not to nginx as a whole.
       SERVER_FORWARD_HEADERS_STRATEGY: native
+    # Only this machine can reach the backend directly; everyone else goes through nginx. Tomcat trusts
+    # X-Forwarded-For from private addresses, so a port open to the network would let clients pick their IP.
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     mem_limit: 512m
     cpus: "${BACKEND_CPUS:-1.0}"
     read_only: true

@@ -2,7 +2,7 @@
 
 A secure ledger for recording and reviewing financial transactions: a REST API and a Vue web app. Users register, sign in and can only ever see their own data.
 
-**Backend:** Java 21, Spring Boot 4.2, Spring Security (OAuth2 resource server, HS256 JWT), Spring Data JPA / Hibernate 7, PostgreSQL 17, Resilience4j, Springdoc OpenAPI 3, JUnit 5, Mockito, Testcontainers, JaCoCo, Gradle (Kotlin DSL).
+**Backend:** Java 21, Spring Boot 4.2, Spring Security (OAuth2 resource server, HS256 JWT), Spring Data JPA / Hibernate 7, PostgreSQL 17, Resilience4j, Springdoc (OpenAPI 3.0), JUnit 5, Mockito, Testcontainers, JaCoCo, Gradle (Kotlin DSL).
 
 **Frontend:** Vue 3 (`<script setup>`, TypeScript), Vite, Tailwind CSS 4, Pinia, Vue Router, Vitest, Playwright, served by nginx.
 
@@ -27,13 +27,13 @@ A secure ledger for recording and reviewing financial transactions: a REST API a
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env
-# Edit .env: set POSTGRES_PASSWORD and JWT_SECRET (e.g. `openssl rand -base64 48`)
 docker compose up -d --build
 ```
 
+No `.env` is needed: compose uses the values in `.env.example`. This is a demo app, so its database password and JWT secret are fixed, public values; copy `.env.example` to `.env` to change them (always do so for anything real).
+
 - Web app: http://localhost:3000 (nginx serves the app and proxies `/api` to the backend)
-- API: http://localhost:8080
+- API: http://localhost:8080 (published on `127.0.0.1` only; other machines use the web app's `/api`)
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - OpenAPI spec: http://localhost:8080/v3/api-docs
 - Health: http://localhost:8080/actuator/health
@@ -50,8 +50,6 @@ Requires JDK 21, plus Docker for the database and the tests.
 
 ```bash
 docker compose up -d postgres
-export DB_URL=jdbc:postgresql://localhost:5432/ledger DB_USERNAME=ledger DB_PASSWORD=change-me
-export JWT_SECRET="$(openssl rand -base64 48)"
 ./gradlew :backend:bootRun
 ```
 
@@ -271,7 +269,7 @@ frontend/src
 - **Authentication:** stateless JWT (HS256) issued by `/auth/login`, with a 1-hour default lifetime.
   - The token's `sub` claim is the user's UUID. The email is not embedded in it.
   - Validation checks the signature with our key and the HS256 algorithm only (so `alg: none` is rejected), plus expiry (30 s clock skew), issuer and a UUID-shaped subject.
-  - The signing secret comes from `JWT_SECRET`. Startup fails if it is shorter than 32 bytes.
+  - The signing secret comes from `JWT_SECRET` (a public demo value by default). Startup fails if it is shorter than 32 bytes.
 - **Passwords** are stored as BCrypt hashes. They must be 12–72 characters and at most 72 bytes in UTF-8, because BCrypt ignores anything past 72 bytes. Login goes through Spring's `DaoAuthenticationProvider`, which does a dummy hash for unknown emails so timing does not reveal which accounts exist. Wrong-email and wrong-password responses are identical.
   - On registration and on password change, the password must not be one of the 100,000 most common passwords (OWASP ASVS 2.1.7, NIST 800-63B) and must not contain the email's local part (4+ characters).
   - The list is the NCSC top 100k from SecLists (MIT licence, `backend/src/main/resources/security/`). Only the 1,197 entries that could pass the length policy are loaded, as 64-bit FNV-1a hashes in an open-addressing `long[]` table: an O(1) lookup that allocates nothing. Entries and candidates are normalized the same way (NFKC, lower case), so `PASSWORD123…` and full-width variants match too.
@@ -285,7 +283,7 @@ frontend/src
   - All queries use bound parameters.
   - Jackson rejects numbers sent as strings, enum ordinals, trailing tokens, deep nesting and oversized values.
 - **Transport and session:**
-  - No server-side sessions. Browsers keep the JWT in a `__Host-ledger_session` cookie that is `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/`, so scripts can never read it. The `Authorization` header wins when both are present, and the cookie is ignored on `/auth/*` so an expired one cannot block a new login. Logout expires the cookie.
+  - No server-side sessions. Browsers keep the JWT in a `__Host-ledger_session` cookie that is `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/`, so scripts can never read it. Any `Authorization` header rules out the cookie (a non-Bearer one leaves the request unauthenticated), which keeps the CSRF exemption for header clients from ever covering a cookie-authenticated request, and the cookie is ignored on `/auth/*` so an expired one cannot block a new login. Logout expires the cookie.
   - CSRF uses a double-submit token (`XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header). It is required only for writes authenticated by the cookie; Bearer clients and login/register are not affected, and the token cookie is only issued to browser sessions.
   - CORS allows only `CORS_ALLOWED_ORIGINS`, the methods `GET`/`POST`/`PUT`/`OPTIONS` and the headers `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Request-Id` and `X-XSRF-TOKEN`. There are no credentials (cookies), and preflights are cached for 1 h. It exposes `Location`, `Retry-After`, `Idempotent-Replayed` and `X-Request-Id` to the frontend. Anything else gets `403 CORS_ORIGIN_NOT_ALLOWED` in the uniform error format.
   - Security headers on API responses:
@@ -414,9 +412,9 @@ The fixes were the in-flight limit, the bulkhead, the memory caps and lowering t
 | Variable | Default | Purpose |
 |---|---|---|
 | `DB_URL` | `jdbc:postgresql://localhost:5432/ledger` | JDBC URL |
-| `DB_USERNAME` / `DB_PASSWORD` | (required) | Database credentials |
+| `DB_USERNAME` / `DB_PASSWORD` | `ledger` / `ledger` | Database credentials |
 | `DB_POOL_SIZE` | `10` | Hikari pool size |
-| `JWT_SECRET` | (required) | HS256 key, at least 32 bytes |
+| `JWT_SECRET` | demo value | HS256 key, at least 32 bytes. Set your own for any real deployment |
 | `JWT_TTL` | `PT1H` | Token lifetime (ISO-8601 duration) |
 | `JWT_ISSUER` | `transaction-ledger-app` | `iss` claim |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated frontend origins |
@@ -431,7 +429,7 @@ The fixes were the in-flight limit, the bulkhead, the memory caps and lowering t
 | `DEMO_DATA_ENABLED` / `DEMO_USER_PASSWORD` | `true` / `Ledger-Demo-2026` | Create the demo account on startup, and its password |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | `none` | `native` behind a trusted proxy (set in compose): client IP and scheme come from `X-Forwarded-*` sent by private-network proxies only |
 
-Docker Compose reads `.env` (see `.env.example`): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `FRONTEND_PORT` (default `3000`), `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above. The frontend container is non-root nginx with a read-only filesystem, 64 MB of memory and half a CPU.
+Docker Compose reads an optional `.env` (see `.env.example`; every variable has a default): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `FRONTEND_PORT` (default `3000`), `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above. The frontend container is non-root nginx with a read-only filesystem, 64 MB of memory and half a CPU.
 
 The `test` profile (`application-test.yml`) uses a test-only secret, and its datasource is always replaced by the Testcontainers database, so tests can never reach a real one. In production, consider `springdoc.api-docs.enabled=false`.
 

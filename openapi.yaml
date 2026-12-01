@@ -1,4 +1,4 @@
-openapi: 3.1.0
+openapi: 3.0.1
 info:
   title: Transaction Ledger API
   description: |-
@@ -95,19 +95,19 @@ paths:
         description: Zero-based page number
         required: false
         schema:
-          type: string
-          default: "0"
           maximum: 1000000
           minimum: 0
+          type: string
+          default: "0"
       - name: size
         in: query
         description: "Page size, 1 to 100"
         required: false
         schema:
-          type: string
-          default: "20"
           maximum: 100
           minimum: 1
+          type: string
+          default: "20"
       - name: from
         in: query
         description: Inclusive lower bound (ISO-8601 instant)
@@ -143,15 +143,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PageResponseTransactionResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -192,8 +192,8 @@ paths:
         description: "Optional client-generated key, 8-64 chars [A-Za-z0-9_-]"
         required: false
         schema:
-          type: string
           pattern: "^[A-Za-z0-9_-]{8,64}$"
+          type: string
         example: 6f1d7c2e-3b4a-4f5e-8d9c-0a1b2c3d4e5f
       requestBody:
         content:
@@ -234,15 +234,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -284,15 +284,15 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/RecipientResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -348,15 +348,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -411,15 +411,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -448,15 +448,15 @@ paths:
       responses:
         "204":
           description: Session cookie cleared
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -509,15 +509,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -548,15 +548,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -611,15 +611,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -663,15 +663,15 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CurrencyResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -722,15 +722,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -764,15 +764,15 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -797,15 +797,15 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -830,15 +830,15 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -863,15 +863,15 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -896,15 +896,15 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -929,15 +929,15 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -962,15 +962,15 @@ paths:
       responses:
         "200":
           description: OK
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
             application/json:
               schema:
@@ -991,77 +991,86 @@ paths:
 components:
   schemas:
     ChangePasswordRequest:
+      required:
+      - currentPassword
+      - newPassword
       type: object
-      description: Password change for the authenticated user
       properties:
         currentPassword:
-          type: string
-          description: The password in use today
           maxLength: 72
           minLength: 0
+          type: string
+          description: The password in use today
           writeOnly: true
         newPassword:
+          maxLength: 72
+          minLength: 12
+          pattern: "^\\P{Cc}*$"
           type: string
           description: "Same rules as registration: 12 to 72 characters (at most 72\
             \ bytes in UTF-8) after Unicode NFKC normalization, not a common password,\
             \ not containing the email, and different from the current one"
-          maxLength: 72
-          minLength: 12
-          pattern: "^\\P{Cc}*$"
           writeOnly: true
-      required:
-      - currentPassword
-      - newPassword
+      description: Password change for the authenticated user
     CreateTransactionRequest:
-      type: object
-      description: Transaction to record for the authenticated user
-      properties:
-        direction:
-          type: string
-          description: "DEBIT for outgoing money, CREDIT for incoming money"
-          enum:
-          - DEBIT
-          - CREDIT
-          example: DEBIT
-        amount:
-          type: number
-          format: decimal
-          description: "Strictly positive amount. Up to 15 integer digits; decimals\
-            \ may not exceed the currency's minor units (EUR 2, JPY 0, KWD 3). Never\
-            \ rounded."
-          example: 1250.5
-          exclusiveMinimum: 0
-        currency:
-          type: string
-          description: ISO 4217 code; trimmed and upper-cased
-          example: EUR
-          maxLength: 3
-          minLength: 3
-        description:
-          type: string
-          description: "Free text; Unicode NFC-normalized and trimmed. Letters, digits,\
-            \ punctuation, symbols and spaces only"
-          example: Monthly rent payment
-          maxLength: 255
-          minLength: 0
-          pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
-        counterpartyIban:
-          type: string
-          description: "Counterparty IBAN; spaces removed and upper-cased. Validated\
-            \ for country, length, format and checksum only, which does not prove\
-            \ the account exists"
-          example: DE89370400440532013000
-          maxLength: 34
-          minLength: 15
       required:
       - amount
       - counterpartyIban
       - currency
       - description
       - direction
-    TransactionResponse:
       type: object
-      description: Recorded transaction
+      properties:
+        direction:
+          type: string
+          description: "DEBIT for outgoing money, CREDIT for incoming money"
+          example: DEBIT
+          enum:
+          - DEBIT
+          - CREDIT
+        amount:
+          minimum: 0
+          exclusiveMinimum: true
+          type: number
+          description: "Strictly positive amount. Up to 15 integer digits; decimals\
+            \ may not exceed the currency's minor units (EUR 2, JPY 0, KWD 3). Never\
+            \ rounded."
+          format: decimal
+          example: 1250.5
+        currency:
+          maxLength: 3
+          minLength: 3
+          type: string
+          description: ISO 4217 code; trimmed and upper-cased
+          example: EUR
+        description:
+          maxLength: 255
+          minLength: 0
+          pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
+          type: string
+          description: "Free text; Unicode NFC-normalized and trimmed. Letters, digits,\
+            \ punctuation, symbols and spaces only"
+          example: Monthly rent payment
+        counterpartyIban:
+          maxLength: 34
+          minLength: 15
+          type: string
+          description: "Counterparty IBAN; spaces removed and upper-cased. Validated\
+            \ for country, length, format and checksum only, which does not prove\
+            \ the account exists"
+          example: DE89370400440532013000
+      description: Transaction to record for the authenticated user
+    TransactionResponse:
+      required:
+      - amount
+      - counterpartyIban
+      - counterpartyName
+      - createdAt
+      - currency
+      - description
+      - direction
+      - id
+      type: object
       properties:
         id:
           type: string
@@ -1069,10 +1078,10 @@ components:
           example: 3f1c2b0e-8a4d-4c1e-9b7a-2d5e6f708192
         direction:
           type: string
+          example: DEBIT
           enum:
           - DEBIT
           - CREDIT
-          example: DEBIT
         amount:
           type: number
           format: decimal
@@ -1087,49 +1096,44 @@ components:
           type: string
           example: DE89370400440532013000
         counterpartyName:
-          type:
-          - string
-          - "null"
+          type: string
           description: The saved recipient's name when the counterparty IBAN is one
             of the user's recipients
+          nullable: true
           example: Northside Lettings
         createdAt:
           type: string
           format: date-time
           example: 2026-12-01T09:00:00Z
-      required:
-      - amount
-      - counterpartyIban
-      - counterpartyName
-      - createdAt
-      - currency
-      - description
-      - direction
-      - id
+      description: Recorded transaction
     CreateRecipientRequest:
+      required:
+      - iban
+      - name
       type: object
-      description: Counterparty to save as a recipient
       properties:
         name:
-          type: string
-          description: Display name; Unicode NFC-normalized and trimmed
-          example: Northside Lettings
           maxLength: 100
           minLength: 0
           pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
+          type: string
+          description: Display name; Unicode NFC-normalized and trimmed
+          example: Northside Lettings
         iban:
+          maxLength: 34
+          minLength: 15
           type: string
           description: Spaces removed and upper-cased; validated like any counterparty
             IBAN
           example: GB82WEST12345698765432
-          maxLength: 34
-          minLength: 15
-      required:
-      - iban
-      - name
+      description: Counterparty to save as a recipient
     RecipientResponse:
+      required:
+      - createdAt
+      - iban
+      - id
+      - name
       type: object
-      description: Saved payee
       properties:
         id:
           type: string
@@ -1145,46 +1149,46 @@ components:
           type: string
           format: date-time
           example: 2026-12-01T09:00:00Z
-      required:
-      - createdAt
-      - iban
-      - id
-      - name
+      description: Saved payee
     RegisterRequest:
-      type: object
-      description: "New account: holder name and credentials"
-      properties:
-        fullName:
-          type: string
-          description: Account holder's name; Unicode NFC-normalized and trimmed
-          example: Jane Doe
-          maxLength: 100
-          minLength: 2
-          pattern: "^[\\p{L}][\\p{L}\\p{M}\\p{Zs}'.-]*$"
-        email:
-          type: string
-          description: Trimmed and lower-cased; must be unique
-          example: jane.doe@example.com
-          maxLength: 254
-          minLength: 0
-          pattern: "^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}$"
-        password:
-          type: string
-          description: "12 to 72 characters (and at most 72 bytes in UTF-8) after\
-            \ Unicode NFKC normalization, no control characters, not one of the most\
-            \ common passwords and not containing the email"
-          example: correct-horse-battery-staple
-          maxLength: 72
-          minLength: 12
-          pattern: "^\\P{Cc}*$"
-          writeOnly: true
       required:
       - email
       - fullName
       - password
-    UserResponse:
       type: object
-      description: Authenticated user profile
+      properties:
+        fullName:
+          maxLength: 100
+          minLength: 2
+          pattern: "^[\\p{L}][\\p{L}\\p{M}\\p{Zs}'.-]*$"
+          type: string
+          description: Account holder's name; Unicode NFC-normalized and trimmed
+          example: Jane Doe
+        email:
+          maxLength: 254
+          minLength: 0
+          pattern: "^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}$"
+          type: string
+          description: Trimmed and lower-cased; must be unique
+          example: jane.doe@example.com
+        password:
+          maxLength: 72
+          minLength: 12
+          pattern: "^\\P{Cc}*$"
+          type: string
+          description: "12 to 72 characters (and at most 72 bytes in UTF-8) after\
+            \ Unicode NFKC normalization, no control characters, not one of the most\
+            \ common passwords and not containing the email"
+          writeOnly: true
+          example: correct-horse-battery-staple
+      description: "New account: holder name and credentials"
+    UserResponse:
+      required:
+      - createdAt
+      - email
+      - fullName
+      - id
+      type: object
       properties:
         id:
           type: string
@@ -1200,32 +1204,31 @@ components:
           type: string
           format: date-time
           example: 2026-12-01T09:00:00Z
-      required:
-      - createdAt
-      - email
-      - fullName
-      - id
+      description: Authenticated user profile
     LoginRequest:
-      type: object
-      description: Login credentials
-      properties:
-        email:
-          type: string
-          example: jane.doe@example.com
-          maxLength: 254
-          minLength: 0
-        password:
-          type: string
-          example: correct-horse-battery-staple
-          maxLength: 72
-          minLength: 0
-          writeOnly: true
       required:
       - email
       - password
-    AuthResponse:
       type: object
-      description: Signed access token
+      properties:
+        email:
+          maxLength: 254
+          minLength: 0
+          type: string
+          example: jane.doe@example.com
+        password:
+          maxLength: 72
+          minLength: 0
+          type: string
+          writeOnly: true
+          example: correct-horse-battery-staple
+      description: Login credentials
+    AuthResponse:
+      required:
+      - accessToken
+      - expiresIn
+      - tokenType
+      type: object
       properties:
         accessToken:
           type: string
@@ -1235,16 +1238,20 @@ components:
           example: Bearer
         expiresIn:
           type: integer
-          format: int64
           description: Seconds until the token expires
+          format: int64
           example: 3600
-      required:
-      - accessToken
-      - expiresIn
-      - tokenType
+      description: Signed access token
     PageResponseTransactionResponse:
+      required:
+      - content
+      - first
+      - last
+      - page
+      - size
+      - totalElements
+      - totalPages
       type: object
-      description: One page of results plus pagination metadata
       properties:
         content:
           type: array
@@ -1252,13 +1259,13 @@ components:
             $ref: "#/components/schemas/TransactionResponse"
         page:
           type: integer
-          format: int32
           description: Zero-based page number
+          format: int32
           example: 0
         size:
           type: integer
-          format: int32
           description: Requested page size
+          format: int32
           example: 20
         totalElements:
           type: integer
@@ -1272,17 +1279,12 @@ components:
           type: boolean
         last:
           type: boolean
-      required:
-      - content
-      - first
-      - last
-      - page
-      - size
-      - totalElements
-      - totalPages
+      description: One page of results plus pagination metadata
     CurrencyResponse:
+      required:
+      - code
+      - minorUnits
       type: object
-      description: A currency the ledger accepts
       properties:
         code:
           type: string
@@ -1290,14 +1292,17 @@ components:
           example: EUR
         minorUnits:
           type: integer
-          format: int32
           description: Maximum decimal places an amount may have
+          format: int32
           example: 2
+      description: A currency the ledger accepts
+    ErrorResponse:
       required:
       - code
-      - minorUnits
-    ErrorResponse:
-      description: Uniform error body returned by every failing request
+      - message
+      - statusCode
+      - timestamp
+      type: object
       properties:
         code:
           type: string
@@ -1311,8 +1316,8 @@ components:
           example: VALIDATION_FAILED
         statusCode:
           type: integer
-          format: int32
           description: HTTP status code
+          format: int32
           example: 400
         message:
           type: string
@@ -1320,14 +1325,10 @@ components:
           example: "amount: must be greater than 0"
         timestamp:
           type: string
-          format: date-time
           description: UTC time the error was produced
+          format: date-time
           example: 2026-12-01T09:00:00Z
-      required:
-      - code
-      - message
-      - statusCode
-      - timestamp
+      description: Uniform error body returned by every failing request
   securitySchemes:
     bearerAuth:
       type: http

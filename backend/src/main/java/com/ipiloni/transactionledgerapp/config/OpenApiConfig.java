@@ -21,6 +21,7 @@ import org.springframework.context.annotation.Configuration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 @Configuration
@@ -48,11 +49,11 @@ public class OpenApiConfig {
     private static final String ERROR_SCHEMA_REF = "#/components/schemas/ErrorResponse";
 
     /** Error responses every operation can produce, documented once instead of on each endpoint. */
-    private static final Map<String, String> COMMON_ERRORS = Map.of(
+    private static final Map<String, String> COMMON_ERRORS = new TreeMap<>(Map.of(
             "400", "Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER)",
             "429", "Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After",
             "500", "Unexpected error (INTERNAL_ERROR)",
-            "503", "Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After");
+            "503", "Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After"));
 
     @Bean
     OpenApiCustomizer uniformErrorResponses() {

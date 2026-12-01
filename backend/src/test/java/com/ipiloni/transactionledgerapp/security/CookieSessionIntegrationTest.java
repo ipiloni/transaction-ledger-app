@@ -70,6 +70,10 @@ class CookieSessionIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(post("/api/v1/transactions").cookie(session, csrf).header(CSRF_HEADER, "forged-value")
                         .contentType(MediaType.APPLICATION_JSON).content(transactionJson("10", "EUR")))
                 .andExpect(errorBody("CSRF_TOKEN_INVALID", 403));
+        // A non-Bearer Authorization header skips the CSRF check, so it must also stop the cookie from authenticating.
+        mockMvc.perform(post("/api/v1/transactions").cookie(session).header("Authorization", "Basic eDp5")
+                        .contentType(MediaType.APPLICATION_JSON).content(transactionJson("10", "EUR")))
+                .andExpect(status().isUnauthorized());
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM transactions", Long.class)).isZero();
 
         mockMvc.perform(post("/api/v1/transactions").cookie(session, csrf).header(CSRF_HEADER, csrf.getValue())
