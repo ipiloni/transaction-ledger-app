@@ -148,7 +148,7 @@ class AuthServiceTest {
 
     @Test
     void userServiceReturnsTheProfileOrUnauthorized() {
-        UserService userService = new UserService(userRepository);
+        UserService userService = new UserService(userRepository, passwordEncoder);
         User user = new User("jane@example.com", "hash");
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
         UUID ghost = UUID.randomUUID();

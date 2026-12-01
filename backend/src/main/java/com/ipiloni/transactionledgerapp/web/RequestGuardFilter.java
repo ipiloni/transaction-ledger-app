@@ -1,6 +1,7 @@
 package com.ipiloni.transactionledgerapp.web;
 
 import com.ipiloni.transactionledgerapp.config.AppProperties;
+import com.ipiloni.transactionledgerapp.controller.UserApi;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
 import io.github.resilience4j.ratelimiter.RateLimiterConfig;
 import jakarta.servlet.FilterChain;
@@ -47,6 +48,11 @@ public class RequestGuardFilter extends OncePerRequestFilter {
         this.ipLimit = ClientRateLimiter.perMinute(properties.rateLimit().ipPerMinute());
     }
 
+    /** Endpoints that run a BCrypt comparison get the strict per-IP budget. */
+    static boolean isCredentialCheck(String uri) {
+        return uri.startsWith(AUTH_PREFIX) || uri.equals(UserApi.CHANGE_PASSWORD_PATH);
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !request.getRequestURI().startsWith(API_PREFIX);
@@ -59,7 +65,7 @@ public class RequestGuardFilter extends OncePerRequestFilter {
             errorWriter.write(ErrorCode.PAYLOAD_TOO_LARGE, request, response, null);
             return;
         }
-        boolean authEndpoint = request.getRequestURI().startsWith(AUTH_PREFIX);
+        boolean authEndpoint = isCredentialCheck(request.getRequestURI());
         String key = (authEndpoint ? "auth-ip:" : "ip:") + request.getRemoteAddr();
         if (!rateLimiter.tryAcquire(key, authEndpoint ? authLimit : ipLimit)) {
             errorWriter.write(ErrorCode.TOO_MANY_REQUESTS, request, response, null);

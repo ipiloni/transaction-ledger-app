@@ -46,6 +46,11 @@ public class User implements Persistable<UUID> {
         this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
+    /** The only mutation a user supports; the caller has already verified the current password. */
+    public void changePassword(String newPasswordHash) {
+        this.passwordHash = newPasswordHash;
+    }
+
     /** Ids are assigned in Java, so Spring Data needs this flag to INSERT directly instead of merging. */
     @Transient
     @Getter(AccessLevel.NONE)

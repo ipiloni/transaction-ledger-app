@@ -1,5 +1,7 @@
 package com.ipiloni.transactionledgerapp.dto;
 
+import com.ipiloni.transactionledgerapp.validation.NotCommonPassword;
+import com.ipiloni.transactionledgerapp.validation.PasswordRules;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -14,11 +16,13 @@ public record RegisterRequest(
         String email,
 
         @Schema(description = "12 to 72 characters (and at most 72 bytes in UTF-8) after Unicode NFKC "
-                        + "normalization, no control characters",
-                example = "correct-horse-battery-staple", minLength = 12, maxLength = 72,
+                        + "normalization, no control characters, not one of the most common passwords and not "
+                        + "containing the email", example = "correct-horse-battery-staple",
+                minLength = PasswordRules.MIN_LENGTH, maxLength = PasswordRules.MAX_LENGTH,
                 accessMode = Schema.AccessMode.WRITE_ONLY)
-        @NotBlank @Size(min = 12, max = 72)
+        @NotBlank @Size(min = PasswordRules.MIN_LENGTH, max = PasswordRules.MAX_LENGTH)
         @Pattern(regexp = ValidationPatterns.NO_CONTROL_CHARS, message = "contains unsupported characters")
+        @NotCommonPassword
         String password) {
 
     public RegisterRequest {

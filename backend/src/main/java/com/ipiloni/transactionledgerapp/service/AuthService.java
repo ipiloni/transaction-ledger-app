@@ -20,15 +20,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @Slf4j
 @Service
 public class AuthService {
-
-    /** BCrypt only uses the first 72 bytes of a password; longer ones are rejected, not truncated. */
-    static final int MAX_PASSWORD_BYTES = 72;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -45,10 +41,7 @@ public class AuthService {
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
-        if (exceedsBcryptLimit(request.password())) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED,
-                    "password: must be at most " + MAX_PASSWORD_BYTES + " bytes in UTF-8");
-        }
+        PasswordPolicy.check("password", request.password(), request.email());
         if (userRepository.existsByEmail(request.email())) {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_REGISTERED);
         }
@@ -67,7 +60,7 @@ public class AuthService {
      * unknown emails so response times do not reveal which accounts exist.
      */
     public AuthResponse login(LoginRequest request) {
-        if (exceedsBcryptLimit(request.password())) {
+        if (PasswordPolicy.exceedsBcryptLimit(request.password())) {
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
         Authentication authentication;
@@ -89,9 +82,5 @@ public class AuthService {
         JwtService.IssuedToken token = jwtService.issue(userId);
         log.info("User logged in id={}", userId);
         return AuthResponse.bearer(token.value(), token.expiresInSeconds());
-    }
-
-    private static boolean exceedsBcryptLimit(String password) {
-        return password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES;
     }
 }

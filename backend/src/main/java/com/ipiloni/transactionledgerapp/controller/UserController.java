@@ -1,5 +1,6 @@
 package com.ipiloni.transactionledgerapp.controller;
 
+import com.ipiloni.transactionledgerapp.dto.ChangePasswordRequest;
 import com.ipiloni.transactionledgerapp.dto.UserResponse;
 import com.ipiloni.transactionledgerapp.security.JwtService;
 import com.ipiloni.transactionledgerapp.service.UserService;
@@ -19,5 +20,10 @@ public class UserController implements UserApi {
     @Override
     public UserResponse me(Jwt jwt) {
         return userService.me(JwtService.ownerId(jwt));
+    }
+
+    @Override
+    public void changePassword(Jwt jwt, ChangePasswordRequest request) {
+        userService.changePassword(JwtService.ownerId(jwt), request);
     }
 }

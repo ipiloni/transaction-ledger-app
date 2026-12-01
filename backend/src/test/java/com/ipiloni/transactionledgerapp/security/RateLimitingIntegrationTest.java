@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -96,6 +97,22 @@ class RateLimitingIntegrationTest extends AbstractIntegrationTest {
         String other = tokenFor("other-" + UUID.randomUUID() + "@example.com");
         mockMvc.perform(get("/api/v1/transactions").with(from(newIp())).header("Authorization", "Bearer " + other))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void passwordChangeGetsTheStrictCredentialBudget() throws Exception {
+        String token = tokenFor("guess-current-" + UUID.randomUUID() + "@example.com");
+        String attacker = newIp();
+        for (int i = 0; i < 3; i++) {
+            mockMvc.perform(put("/api/v1/users/me/password").with(from(attacker))
+                            .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"currentPassword\":\"guess-" + i + "-xxxxxx\",\"newPassword\":\"a-much-better-passphrase\"}"))
+                    .andExpect(errorBody("CURRENT_PASSWORD_INCORRECT", 400));
+        }
+        mockMvc.perform(put("/api/v1/users/me/password").with(from(attacker))
+                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"a-much-better-passphrase\"}"))
+                .andExpect(errorBody("TOO_MANY_REQUESTS", 429));
     }
 
     @Test

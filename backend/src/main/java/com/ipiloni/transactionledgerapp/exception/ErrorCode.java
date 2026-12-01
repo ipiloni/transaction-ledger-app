@@ -12,6 +12,7 @@ public enum ErrorCode {
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "Request validation failed", Level.DEBUG),
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Malformed request body", Level.DEBUG),
     INVALID_PARAMETER(HttpStatus.BAD_REQUEST, "Invalid request parameter", Level.DEBUG),
+    CURRENT_PASSWORD_INCORRECT(HttpStatus.BAD_REQUEST, "currentPassword: is incorrect", Level.INFO),
     INVALID_DATE_RANGE(HttpStatus.BAD_REQUEST, "'from' must not be after 'to'", Level.DEBUG),
     // Codes an attacker can trigger at high volume log at DEBUG: one line per rejected request would
     // turn every cheap rejection into a log write and amplify a flood (measured in the load tests).
