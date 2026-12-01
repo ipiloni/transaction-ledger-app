@@ -2,6 +2,7 @@ package com.ipiloni.transactionledgerapp.web;
 
 import com.ipiloni.transactionledgerapp.config.AppProperties;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
+import com.ipiloni.transactionledgerapp.support.TestProperties;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.RequestDispatcher;
 import org.junit.jupiter.api.AfterEach;
@@ -22,7 +23,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,12 +41,17 @@ class WebComponentsTest {
         SecurityContextHolder.clearContext();
     }
 
-    private RequestGuardFilter guard(int authPerMinute, int apiPerMinute, long maxBody) {
-        return new RequestGuardFilter(writer, new AppProperties(
-                new AppProperties.Jwt("s", "i", Duration.ofMinutes(1)),
-                new AppProperties.Cors(List.of("http://localhost")),
-                new AppProperties.RateLimit(authPerMinute, apiPerMinute),
-                new AppProperties.Request(maxBody)));
+    private static AppProperties properties(int authPerMinute, int ipPerMinute, int userPerMinute, long maxBody,
+                                            int maxInFlight) {
+        return TestProperties.with(new AppProperties.Jwt("s", "i", Duration.ofMinutes(1)),
+                new AppProperties.RateLimit(authPerMinute, ipPerMinute, userPerMinute), new AppProperties.Request(maxBody),
+                new AppProperties.Resilience(maxInFlight, TestProperties.RESILIENCE.circuitBreaker(),
+                        TestProperties.RESILIENCE.bulkhead()));
+    }
+
+    private RequestGuardFilter guard(int authPerMinute, int ipPerMinute, long maxBody) {
+        return new RequestGuardFilter(writer, new ClientRateLimiter(),
+                properties(authPerMinute, ipPerMinute, 100, maxBody, 64));
     }
 
     private static MockHttpServletRequest request(String method, String uri, String remoteAddress) {
@@ -113,8 +118,27 @@ class WebComponentsTest {
     }
 
     @Test
+    void everyApiRequestIsLimitedPerIpBeforeAuthentication() throws Exception {
+        RequestGuardFilter filter = guard(100, 2, 16384);
+        for (int i = 0; i < 2; i++) {
+            MockHttpServletResponse ok = new MockHttpServletResponse();
+            filter.doFilter(request("GET", "/api/v1/transactions", "10.0.0.1"), ok, new MockFilterChain());
+            assertThat(ok.getStatus()).isEqualTo(200);
+        }
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        filter.doFilter(request("GET", "/api/v1/transactions", "10.0.0.1"), limited, new MockFilterChain());
+        assertThat(limited.getStatus()).isEqualTo(429);
+
+        // The auth budget is separate from the general one.
+        MockHttpServletResponse login = new MockHttpServletResponse();
+        filter.doFilter(request("POST", "/api/v1/auth/login", "10.0.0.1"), login, new MockFilterChain());
+        assertThat(login.getStatus()).isEqualTo(200);
+    }
+
+    @Test
     void authenticatedCallsAreLimitedPerUserNotPerIp() throws Exception {
-        RequestGuardFilter filter = guard(100, 1, 16384);
+        UserRateLimitFilter filter = new UserRateLimitFilter(writer, new ClientRateLimiter(),
+                properties(100, 100, 1, 16384, 64));
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject("user-a").build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
 
@@ -130,6 +154,30 @@ class WebComponentsTest {
         MockHttpServletResponse anonymous = new MockHttpServletResponse();
         filter.doFilter(request("GET", "/api/v1/transactions", "10.0.0.1"), anonymous, new MockFilterChain());
         assertThat(anonymous.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void requestsBeyondTheInFlightLimitAreShedImmediately() throws Exception {
+        LoadSheddingFilter filter = new LoadSheddingFilter(properties(100, 100, 100, 16384, 1), writer);
+        MockHttpServletResponse shed = new MockHttpServletResponse();
+
+        // While one request is inside the chain, a second one is rejected without entering it.
+        filter.doFilter(request("GET", "/api/v1/transactions", "10.0.0.1"), new MockHttpServletResponse(),
+                (req, res) -> {
+                    FilterChain inner = mock(FilterChain.class);
+                    filter.doFilter(request("GET", "/api/v1/transactions", "10.0.0.2"), shed, inner);
+                    verifyNoInteractions(inner);
+                });
+
+        assertThat(shed.getStatus()).isEqualTo(503);
+        assertThat(shed.getHeader("Retry-After")).isEqualTo("5");
+        assertThat(body(shed).get("code").asString()).isEqualTo("SERVICE_OVERLOADED");
+
+        // The slot is released afterwards; non-API paths are never shed.
+        MockHttpServletResponse after = new MockHttpServletResponse();
+        filter.doFilter(request("GET", "/api/v1/transactions", "10.0.0.1"), after, new MockFilterChain());
+        assertThat(after.getStatus()).isEqualTo(200);
+        assertThat(filter.shouldNotFilter(request("GET", "/actuator/health", "10.0.0.1"))).isTrue();
     }
 
     @Test

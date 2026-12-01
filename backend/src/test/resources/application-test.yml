@@ -14,7 +14,8 @@ app:
     ttl: PT15M
   rate-limit:
     auth-per-minute: 10000
-    api-per-minute: 10000
+    ip-per-minute: 100000
+    user-per-minute: 10000
 
 logging:
   level:

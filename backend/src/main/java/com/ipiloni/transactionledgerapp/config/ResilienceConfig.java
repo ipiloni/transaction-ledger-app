@@ -1,5 +1,7 @@
 package com.ipiloni.transactionledgerapp.config;
 
+import io.github.resilience4j.bulkhead.Bulkhead;
+import io.github.resilience4j.bulkhead.BulkheadConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import lombok.extern.slf4j.Slf4j;
@@ -14,31 +16,45 @@ import org.springframework.transaction.TransactionSystemException;
 import java.sql.SQLException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
-import java.time.Duration;
 
 @Slf4j
 @Configuration
 public class ResilienceConfig {
 
     /**
-     * Opens when at least half of the last 20 calls (minimum 10) failed because the database was
-     * unreachable or too slow, stays open for 30 s, then lets 3 probe calls through.
+     * Opens when the configured share of recent calls failed because the database was unreachable
+     * or too slow (app.resilience.circuit-breaker.*), then probes again after the wait.
      */
     @Bean
-    CircuitBreaker databaseCircuitBreaker() {
+    CircuitBreaker databaseCircuitBreaker(AppProperties properties) {
+        AppProperties.Resilience.CircuitBreaker settings = properties.resilience().circuitBreaker();
         CircuitBreakerConfig config = CircuitBreakerConfig.custom()
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
-                .slidingWindowSize(20)
-                .minimumNumberOfCalls(10)
-                .failureRateThreshold(50)
-                .waitDurationInOpenState(Duration.ofSeconds(30))
-                .permittedNumberOfCallsInHalfOpenState(3)
+                .slidingWindowSize(settings.slidingWindowSize())
+                .minimumNumberOfCalls(settings.minimumNumberOfCalls())
+                .failureRateThreshold(settings.failureRateThreshold())
+                .waitDurationInOpenState(settings.waitInOpenState())
+                .permittedNumberOfCallsInHalfOpenState(settings.permittedCallsInHalfOpen())
                 .recordException(ResilienceConfig::isDatabaseUnavailable)
                 .build();
         CircuitBreaker circuitBreaker = CircuitBreaker.of("database", config);
         circuitBreaker.getEventPublisher().onStateTransition(event ->
                 log.warn("Database circuit breaker transition {}", event.getStateTransition()));
         return circuitBreaker;
+    }
+
+    /**
+     * Load shedding: caps concurrent service calls (app.resilience.bulkhead.*). Without it, virtual
+     * threads remove all backpressure: every request queues for a pool connection while holding its
+     * memory, which under a spike ends in heap exhaustion and pool timeouts that look like an outage.
+     */
+    @Bean
+    Bulkhead databaseBulkhead(AppProperties properties) {
+        AppProperties.Resilience.Bulkhead settings = properties.resilience().bulkhead();
+        return Bulkhead.of("database", BulkheadConfig.custom()
+                .maxConcurrentCalls(settings.maxConcurrentCalls())
+                .maxWaitDuration(settings.maxWait())
+                .build());
     }
 
     /**

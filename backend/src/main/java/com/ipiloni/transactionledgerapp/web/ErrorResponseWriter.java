@@ -31,6 +31,7 @@ public class ErrorResponseWriter {
 
     static final String RETRY_AFTER_RATE_LIMIT_SECONDS = "60";
     static final String RETRY_AFTER_UNAVAILABLE_SECONDS = "30";
+    static final String RETRY_AFTER_OVERLOADED_SECONDS = "5";
     private static final int MAX_LOGGED_PATH_LENGTH = 200;
 
     private final JsonMapper jsonMapper;
@@ -80,6 +81,7 @@ public class ErrorResponseWriter {
         return switch (code) {
             case TOO_MANY_REQUESTS -> RETRY_AFTER_RATE_LIMIT_SECONDS;
             case SERVICE_UNAVAILABLE -> RETRY_AFTER_UNAVAILABLE_SECONDS;
+            case SERVICE_OVERLOADED -> RETRY_AFTER_OVERLOADED_SECONDS;
             default -> null;
         };
     }

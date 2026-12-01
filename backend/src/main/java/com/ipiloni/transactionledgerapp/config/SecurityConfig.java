@@ -1,10 +1,11 @@
 package com.ipiloni.transactionledgerapp.config;
 
-import com.ipiloni.transactionledgerapp.controller.TransactionController;
+import com.ipiloni.transactionledgerapp.controller.TransactionApi;
 import com.ipiloni.transactionledgerapp.security.ErrorResponseAuthenticationHandlers;
 import com.ipiloni.transactionledgerapp.web.ErrorResponseWriter;
-import com.ipiloni.transactionledgerapp.web.RequestGuardFilter;
+import com.ipiloni.transactionledgerapp.web.ClientRateLimiter;
 import com.ipiloni.transactionledgerapp.web.RequestIdFilter;
+import com.ipiloni.transactionledgerapp.web.UserRateLimitFilter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -60,7 +61,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ErrorResponseAuthenticationHandlers errorHandlers,
-                                            ErrorResponseWriter errorWriter, AppProperties properties) throws Exception {
+                                            ErrorResponseWriter errorWriter, ClientRateLimiter rateLimiter,
+                                            AppProperties properties) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable) // no cookies or sessions: tokens travel in a header
                 .cors(cors -> { })
@@ -71,7 +73,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
-                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
+                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
@@ -82,7 +84,8 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(errorHandlers)
                         .accessDeniedHandler(errorHandlers))
-                .addFilterAfter(new RequestGuardFilter(errorWriter, properties), BearerTokenAuthenticationFilter.class);
+                .addFilterAfter(new UserRateLimitFilter(errorWriter, rateLimiter, properties),
+                        BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 
@@ -139,9 +142,9 @@ public class SecurityConfig {
         cors.setAllowedOrigins(properties.cors().allowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE,
-                TransactionController.IDEMPOTENCY_KEY_HEADER, RequestIdFilter.HEADER));
+                TransactionApi.IDEMPOTENCY_KEY_HEADER, RequestIdFilter.HEADER));
         cors.setExposedHeaders(List.of(HttpHeaders.LOCATION, HttpHeaders.RETRY_AFTER,
-                TransactionController.IDEMPOTENT_REPLAYED_HEADER, RequestIdFilter.HEADER));
+                TransactionApi.IDEMPOTENT_REPLAYED_HEADER, RequestIdFilter.HEADER));
         cors.setAllowCredentials(false);
         cors.setMaxAge(Duration.ofHours(1));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

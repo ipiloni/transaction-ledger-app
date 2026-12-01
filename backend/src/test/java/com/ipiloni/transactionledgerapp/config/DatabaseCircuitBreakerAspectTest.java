@@ -2,6 +2,8 @@ package com.ipiloni.transactionledgerapp.config;
 
 import com.ipiloni.transactionledgerapp.exception.ApiException;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
+import com.ipiloni.transactionledgerapp.support.TestProperties;
+import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,11 @@ import org.springframework.transaction.TransactionSystemException;
 
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,8 +35,14 @@ import static org.mockito.Mockito.when;
 
 class DatabaseCircuitBreakerAspectTest {
 
-    private final CircuitBreaker circuitBreaker = new ResilienceConfig().databaseCircuitBreaker();
-    private final DatabaseCircuitBreakerAspect aspect = new DatabaseCircuitBreakerAspect(circuitBreaker);
+    private final AppProperties properties = TestProperties.with(
+            new AppProperties.Jwt("s", "i", Duration.ofMinutes(1)), new AppProperties.RateLimit(1, 1, 1),
+            new AppProperties.Request(1024), new AppProperties.Resilience(64,
+                    TestProperties.RESILIENCE.circuitBreaker(),
+                    new AppProperties.Resilience.Bulkhead(1, Duration.ZERO)));
+    private final CircuitBreaker circuitBreaker = new ResilienceConfig().databaseCircuitBreaker(properties);
+    private final Bulkhead bulkhead = new ResilienceConfig().databaseBulkhead(properties);
+    private final DatabaseCircuitBreakerAspect aspect = new DatabaseCircuitBreakerAspect(bulkhead, circuitBreaker);
 
     static Stream<Throwable> outages() {
         return Stream.of(
@@ -101,6 +114,46 @@ class DatabaseCircuitBreakerAspectTest {
                 .isInstanceOfSatisfying(ApiException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SERVICE_UNAVAILABLE));
         verify(healthy, never()).proceed();
+    }
+
+    @Test
+    void callsBeyondTheBulkheadAreShedWithoutTrippingTheCircuit() throws Throwable {
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ProceedingJoinPoint slow = mock(ProceedingJoinPoint.class);
+        when(slow.proceed()).thenAnswer(invocation -> {
+            inside.countDown();
+            release.await();
+            return "slow";
+        });
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<Object> occupying = executor.submit(() -> {
+                try {
+                    return aspect.guard(slow);
+                } catch (Throwable throwable) {
+                    throw new IllegalStateException(throwable);
+                }
+            });
+            inside.await();
+
+            ProceedingJoinPoint extra = mock(ProceedingJoinPoint.class);
+            assertThatThrownBy(() -> aspect.guard(extra))
+                    .isInstanceOfSatisfying(ApiException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SERVICE_OVERLOADED));
+            verify(extra, never()).proceed();
+
+            release.countDown();
+            assertThat(occupying.get()).isEqualTo("slow");
+        }
+        assertThat(circuitBreaker.getMetrics().getNumberOfFailedCalls()).isZero();
+        assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void settingsComeFromConfiguration() {
+        assertThat(circuitBreaker.getCircuitBreakerConfig().getFailureRateThreshold()).isEqualTo(50f);
+        assertThat(circuitBreaker.getCircuitBreakerConfig().getSlidingWindowSize()).isEqualTo(20);
+        assertThat(bulkhead.getBulkheadConfig().getMaxConcurrentCalls()).isEqualTo(1);
     }
 
     @Test

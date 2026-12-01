@@ -4,6 +4,7 @@ import com.ipiloni.transactionledgerapp.config.AppProperties;
 import com.ipiloni.transactionledgerapp.config.SecurityConfigTestAccess;
 import com.ipiloni.transactionledgerapp.exception.ApiException;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
+import com.ipiloni.transactionledgerapp.support.TestProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -14,7 +15,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,11 +24,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class JwtServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
-    private static final AppProperties PROPERTIES = new AppProperties(
-            new AppProperties.Jwt("unit-test-secret-key-with-at-least-32-bytes!!", "ledger-test", Duration.ofMinutes(60)),
-            new AppProperties.Cors(List.of("http://localhost:5173")),
-            new AppProperties.RateLimit(10, 100),
-            new AppProperties.Request(16384));
+    private static final AppProperties PROPERTIES = TestProperties.with(
+            new AppProperties.Jwt("unit-test-secret-key-with-at-least-32-bytes!!", "ledger-test", Duration.ofMinutes(60)));
 
     private final SecretKey key = SecurityConfigTestAccess.signingKey(PROPERTIES);
     private final JwtService issuer = new JwtService(SecurityConfigTestAccess.encoder(key), PROPERTIES,
@@ -64,9 +61,8 @@ class JwtServiceTest {
 
     @Test
     void tokenFromAnotherSecretIsRejected() {
-        AppProperties other = new AppProperties(
-                new AppProperties.Jwt("a-completely-different-secret-of-32-bytes", "ledger-test", Duration.ofMinutes(5)),
-                PROPERTIES.cors(), PROPERTIES.rateLimit(), PROPERTIES.request());
+        AppProperties other = TestProperties.with(
+                new AppProperties.Jwt("a-completely-different-secret-of-32-bytes", "ledger-test", Duration.ofMinutes(5)));
         String foreign = new JwtService(SecurityConfigTestAccess.encoder(SecurityConfigTestAccess.signingKey(other)),
                 other, Clock.fixed(NOW, ZoneOffset.UTC)).issue(UUID.randomUUID()).value();
 
@@ -75,9 +71,8 @@ class JwtServiceTest {
 
     @Test
     void tokenFromAnotherIssuerIsRejected() {
-        AppProperties otherIssuer = new AppProperties(
-                new AppProperties.Jwt(PROPERTIES.jwt().secret(), "someone-else", Duration.ofMinutes(5)),
-                PROPERTIES.cors(), PROPERTIES.rateLimit(), PROPERTIES.request());
+        AppProperties otherIssuer = TestProperties.with(
+                new AppProperties.Jwt(PROPERTIES.jwt().secret(), "someone-else", Duration.ofMinutes(5)));
         String token = new JwtService(SecurityConfigTestAccess.encoder(key), otherIssuer,
                 Clock.fixed(NOW, ZoneOffset.UTC)).issue(UUID.randomUUID()).value();
 
@@ -94,8 +89,7 @@ class JwtServiceTest {
 
     @Test
     void shortSecretsAreRefusedAtStartup() {
-        AppProperties weak = new AppProperties(new AppProperties.Jwt("too-short", "x", Duration.ofMinutes(5)),
-                PROPERTIES.cors(), PROPERTIES.rateLimit(), PROPERTIES.request());
+        AppProperties weak = TestProperties.with(new AppProperties.Jwt("too-short", "x", Duration.ofMinutes(5)));
         assertThatThrownBy(() -> SecurityConfigTestAccess.signingKey(weak))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("at least 32 bytes")
