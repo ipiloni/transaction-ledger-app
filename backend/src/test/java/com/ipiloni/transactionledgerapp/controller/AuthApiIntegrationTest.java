@@ -132,8 +132,10 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     void authEndpointsDoNotCreateSessions() throws Exception {
         registerAndLogin("session@example.com");
-        login(credentials("session@example.com", PASSWORD))
-                .andExpect(header().doesNotExist("Set-Cookie"));
+        // Stateless: the only cookies are the self-contained token and the CSRF token, never a server session.
+        var result = login(credentials("session@example.com", PASSWORD)).andReturn();
+        assertThat(result.getRequest().getSession(false)).isNull();
+        assertThat(result.getResponse().getHeaders("Set-Cookie")).noneMatch(cookie -> cookie.startsWith("JSESSIONID"));
     }
 
     @Test

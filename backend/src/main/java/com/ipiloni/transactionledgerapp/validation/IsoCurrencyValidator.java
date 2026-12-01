@@ -33,6 +33,11 @@ public class IsoCurrencyValidator implements ConstraintValidator<IsoCurrency, St
     }
 
     /** Returns the currency only if the code is a well-formed, supported ISO 4217 code. */
+    /** The allowlist itself (immutable), for clients that need to offer the same choices. */
+    public static Set<String> supportedCodes() {
+        return SUPPORTED;
+    }
+
     public static Optional<Currency> supported(String code) {
         return code != null && SUPPORTED.contains(code) ? Optional.of(Currency.getInstance(code)) : Optional.empty();
     }

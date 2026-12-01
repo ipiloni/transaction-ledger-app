@@ -34,6 +34,10 @@ server:
   port: ${SERVER_PORT:8080}
   max-http-request-header-size: 8KB
   shutdown: graceful
+  # "native" behind the bundled nginx (set in docker-compose): Tomcat's RemoteIpValve then takes the client
+  # IP and scheme from X-Forwarded-* sent by trusted private-network proxies only. Without it, every user
+  # would share the proxy's IP and the per-IP rate limits would become one global limit.
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
   tomcat:
     # Open connections are cheap with NIO (idle ones hold no thread); the work actually performed is
     # bounded by app.resilience.max-in-flight-requests. A low cap here would let a flood of idle

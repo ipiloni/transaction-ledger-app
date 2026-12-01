@@ -1,6 +1,8 @@
 package com.ipiloni.transactionledgerapp.config;
 
 import com.ipiloni.transactionledgerapp.controller.TransactionApi;
+import com.ipiloni.transactionledgerapp.security.CookieOrHeaderBearerTokenResolver;
+import com.ipiloni.transactionledgerapp.security.CsrfProtection;
 import com.ipiloni.transactionledgerapp.security.ErrorResponseAuthenticationHandlers;
 import com.ipiloni.transactionledgerapp.web.ErrorResponseWriter;
 import com.ipiloni.transactionledgerapp.web.ClientRateLimiter;
@@ -62,6 +64,7 @@ import java.util.regex.Pattern;
 public class SecurityConfig {
 
     static final int MIN_SECRET_BYTES = 32;
+    static final String CSRF_HEADER = "X-XSRF-TOKEN";
     static final String API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(30);
     private static final Pattern UUID_SHAPE =
@@ -73,7 +76,11 @@ public class SecurityConfig {
                                             CorsConfigurationSource corsConfigurationSource,
                                             AppProperties properties) throws Exception {
         http
-                .csrf(AbstractHttpConfigurer::disable) // no cookies or sessions: tokens travel in a header
+                // CSRF is applied by our own filter (see CsrfProtection for why http.csrf() is not used): only
+                // state-changing requests authenticated by the session cookie need a token; Bearer clients
+                // cannot be forged cross-site. Double-submit cookie pattern.
+                .csrf(AbstractHttpConfigurer::disable)
+                .addFilterBefore(CsrfProtection.filter(errorHandlers), BearerTokenAuthenticationFilter.class)
                 // CORS is handled by our own CorsFilter (below) so rejections use the uniform error body.
                 .cors(AbstractHttpConfigurer::disable)
                 .addFilterAfter(corsFilter(corsConfigurationSource, errorWriter), HeaderWriterFilter.class)
@@ -91,12 +98,14 @@ public class SecurityConfig {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/logout").permitAll()
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
+                        .bearerTokenResolver(new CookieOrHeaderBearerTokenResolver())
                         .jwt(jwt -> { })
                         .authenticationEntryPoint(errorHandlers)
                         .accessDeniedHandler(errorHandlers))
@@ -168,7 +177,7 @@ public class SecurityConfig {
         cors.setAllowedOrigins(properties.cors().allowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
         cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE,
-                TransactionApi.IDEMPOTENCY_KEY_HEADER, RequestIdFilter.HEADER));
+                TransactionApi.IDEMPOTENCY_KEY_HEADER, RequestIdFilter.HEADER, CSRF_HEADER));
         cors.setExposedHeaders(List.of(HttpHeaders.LOCATION, HttpHeaders.RETRY_AFTER,
                 TransactionApi.IDEMPOTENT_REPLAYED_HEADER, RequestIdFilter.HEADER));
         cors.setAllowCredentials(false);

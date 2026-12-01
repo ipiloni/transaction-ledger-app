@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthen
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.stereotype.Component;
@@ -43,6 +44,10 @@ public class ErrorResponseAuthenticationHandlers
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException exception) throws IOException {
+        if (exception instanceof CsrfException) {
+            writer.write(ErrorCode.CSRF_TOKEN_INVALID, request, response, exception);
+            return;
+        }
         bearerAccessDenied.handle(request, response, exception);
         writer.write(ErrorCode.FORBIDDEN, request, response, exception);
     }
