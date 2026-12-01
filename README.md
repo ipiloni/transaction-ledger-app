@@ -16,6 +16,7 @@ A secure REST API for recording and reviewing financial transactions. Users regi
 - [Data and validation rules](#data-and-validation-rules)
 - [Pagination: offset vs keyset](#pagination-offset-vs-keyset)
 - [Resilience and limits](#resilience-and-limits)
+- [Load testing](#load-testing)
 - [Configuration](#configuration)
 - [Next steps](#next-steps)
 
@@ -55,7 +56,7 @@ The schema is created from `backend/src/main/resources/schema.sql` on startup. T
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite measures about 98% line and 94% branch coverage.
+- `check` fails below **90% line / 85% branch** coverage. The current suite (340 tests) measures about 98.7% line and 94% branch coverage.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
@@ -152,13 +153,14 @@ Clients should branch on `code`. Messages are fixed or built from our own constr
 | `IDEMPOTENCY_KEY_REUSED` | 422 | |
 | `TOO_MANY_REQUESTS` | 429 | Rate limit hit (`Retry-After` set) |
 | `INTERNAL_ERROR` | 500 | Unexpected failure |
-| `SERVICE_UNAVAILABLE` | 503 | Database down or circuit open (`Retry-After` set) |
+| `SERVICE_OVERLOADED` | 503 | Load shed: too many requests in flight (`Retry-After: 5`) |
+| `SERVICE_UNAVAILABLE` | 503 | Database down or circuit open (`Retry-After: 30`) |
 
 ## Architecture
 
 ```
 backend/src/main/java/com/ipiloni/transactionledgerapp
-├── controller   thin REST controllers (no repository access, owner taken from the JWT)
+├── controller   *Api interfaces (HTTP contract + OpenAPI docs) and thin controllers implementing them
 ├── service      use cases and transaction boundaries
 ├── repository   Spring Data interfaces (owner-scoped queries only)
 ├── entity       JPA entities (User, Transaction, TransactionDirection)
@@ -166,7 +168,7 @@ backend/src/main/java/com/ipiloni/transactionledgerapp
 ├── validation   @Iban and @IsoCurrency constraints
 ├── security     JWT issuing, user lookup, 401/403 handlers
 ├── exception    ErrorCode catalogue, ApiException, ErrorResponse, GlobalExceptionHandler
-├── web          request-id and request-guard filters, error writer, /error controller
+├── web          request-id, rate-limit and load-shedding filters, error writer, /error controller
 └── config       security, OpenAPI, resilience, Jackson and application properties
 ```
 
@@ -175,6 +177,7 @@ Design decisions:
 - **No extra repository abstraction.** The Spring Data interfaces already are the persistence port. JPA hides the vendor, and every query is derived (no native SQL). Moving to another database means a new `schema.sql` and dialect, not code changes. Interfaces are only added when a second implementation actually exists.
 - **One error catalogue.** `ErrorCode` holds each error's status, client message and log level. `ApiException` is the only custom exception. `ErrorResponseWriter` is the only place that builds error bodies and logs failures, and every error path (MVC, security, filters, container) goes through it.
 - **Append-only ledger.** `Transaction` has no setters. `direction` (DEBIT/CREDIT) carries the sign, so amounts stay strictly positive and balances can be computed.
+- **Contract separated from behavior.** Each controller implements an `*Api` interface (`TransactionApi`, `AuthApi`, `UserApi`) that holds the routes, parameters, validation and every OpenAPI annotation. Controllers only contain the logic. The contract is also exported to `openapi.yaml` at the repository root on every test run, so it is versioned, reviewable in diffs and ready for frontend client generation.
 - **Owner-scoped repository.** `TransactionRepository` extends the bare `Repository` rather than `JpaRepository`. That way `findAll()` / `findById()` simply don't exist, so the code can't read data without an owner filter by mistake.
 
 ## Security
@@ -197,6 +200,7 @@ Design decisions:
   - Swagger, the API spec and `/actuator/health` are the only public endpoints besides auth.
 - **Logging:**
   - One line per failure: code, status, method, path and exception class. Never bodies, tokens, passwords, emails or IBANs.
+  - Failures an attacker can trigger at volume (429, 413, 401 on bad tokens, load shedding) log at DEBUG. One log line per rejected request would turn a flood into a logging flood, as the load tests showed. Failed logins (audit events) stay at INFO.
   - Exceptions, including third-party ones, are logged as a one-frame summary, never as full stack traces.
   - Every line carries the request id.
 
@@ -205,13 +209,15 @@ Design decisions:
 | Field | Rules |
 |---|---|
 | `amount` | Required and `> 0`. At most 15 integer digits. **Decimals may not exceed the currency's minor units** (EUR 2, JPY 0, KWD 3, CLF 4). Amounts are never rounded or truncated. Scientific notation (`1E+3`) is accepted. Storage is `NUMERIC(19,4)`, and responses use the currency's scale (`1250.50`). |
-| `currency` | ISO 4217 code that has minor units. Trimmed and upper-cased. Codes without minor units (`XAU`, `XXX`, `XTS`) are unsupported. |
+| `currency` | Trimmed and upper-cased, then checked against an **allowlist of active ISO 4217 currencies** (`IsoCurrencyValidator.SUPPORTED`). The JVM still knows withdrawn currencies (`DEM`, `FRF`, `ITL`…) and units without minor units (`XAU`, `XDR`), so its own list is not a safe whitelist. Adding a currency is a product decision, reviewed like code. |
 | `counterpartyIban` | All whitespace removed, then upper-cased. Must match `^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$` and pass the ISO 7064 mod-97 checksum. **A valid IBAN does not prove the bank account exists or is active.** |
 | `description` | Required, trimmed, 1–255 characters. Unicode letters, marks, digits, punctuation, symbols and spaces are allowed; control characters are not. |
 | `direction` | `DEBIT` (money out) or `CREDIT` (money in). |
 | `email` | Trimmed and lower-cased, at most 254 characters, unique (`uk_users_email`). |
 
 The database enforces the same rules again with `NOT NULL`, `CHECK` constraints (positive amount, currency/IBAN formats, non-blank description, direction values, lower-case email), the foreign key and the unique constraints. All timestamps are `timestamptz`, stored and returned in UTC with microsecond precision.
+
+`from`/`to` filters must lie between `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` (PostgreSQL `timestamptz` range), otherwise `400 INVALID_PARAMETER`.
 
 **Indexing:** `ix_transactions_user_created (user_id, created_at DESC, id DESC)` matches the history query: `WHERE user_id = ? AND created_at BETWEEN ? AND ? ORDER BY created_at DESC, id DESC`. It covers the filter, the range scan and the full ordering, so no sort step is needed. A test verifies the plan with `EXPLAIN`. Sorting by amount uses the same index for filtering, then sorts the user's rows in that date range.
 
@@ -226,21 +232,82 @@ The page size is capped at 100 and the index already ends in `(created_at, id)`,
 
 ## Resilience and limits
 
-- **Circuit breaker** (Resilience4j, `config/DatabaseCircuitBreakerAspect`):
+Requests go through cheap-to-expensive layers, so abuse is rejected as early and as cheaply as possible:
+
+```
+request ─► RequestIdFilter ─► RequestGuardFilter ─► LoadSheddingFilter ─► Spring Security (JWT) ─► UserRateLimitFilter ─► controller ─► bulkhead ─► circuit breaker ─► database
+            correlation id     413 body size          503 if more than        401 bad/missing      429 per user           validation   503 if DB    503 if DB
+                               429 per IP             64 requests in flight   token                                                    saturated    failing
+```
+
+- **Per-IP limits** (`RequestGuardFilter`) apply *before* the token is verified: 10 req/min on `/auth/*`, which protects BCrypt CPU and slows brute force, and 600 req/min on the rest of the API. A single source flooding forged tokens or junk is cut for the cost of a map lookup. Clients behind a shared NAT share this budget, so tune `RATE_LIMIT_IP_PER_MINUTE` for your audience.
+- **Load shedding** (`LoadSheddingFilter`): at most 64 API requests are processed at once. The excess gets `503 SERVICE_OVERLOADED` immediately, so admitted requests stay fast and memory stays bounded. Virtual threads are enabled, and without this cap they remove all backpressure: in the first load test every request queued for a database connection while holding its memory, and the JVM died of `OutOfMemoryError`.
+- **Per-user limit** (`UserRateLimitFilter`): 120 req/min per authenticated user, which also covers a stolen token used from many IPs.
+- **Bulkhead** (Resilience4j, in `DatabaseCircuitBreakerAspect`): at most 10 concurrent service calls, the pool size, waiting at most 500 ms. Requests therefore never queue inside the connection pool, and overload is never mistaken for a database outage. Overload gets `SERVICE_OVERLOADED`, not an open circuit.
+- **Circuit breaker:**
   - It wraps every service call, *outside* the database transaction.
   - It opens when at least 50% of the last 20 calls (minimum 10) failed **because of the database**, meaning connection, timeout or transaction-infrastructure errors. Validation errors and conflicts never count.
   - While open, requests fail in milliseconds with `503 SERVICE_UNAVAILABLE` and `Retry-After: 30`. After 30 s, 3 trial calls decide whether it closes again.
   - The fallback never fabricates data. In a ledger, an empty history or a fake "accepted" write would be worse than an honest 503.
+- **Configuration:** all thresholds live in `app.resilience.*` and `app.rate-limit.*` and can be overridden with environment variables (see [Configuration](#configuration)), so no code changes are needed.
 - **Timeouts:** 3 s to get a connection, 5 s server-side statement timeout, 10 s socket timeout, and a pool of 10 connections.
-- **Rate limiting:**
-  - 10 requests/min per IP on `/auth/*`, which protects BCrypt CPU and slows brute force.
-  - 120 requests/min per user (or per IP when anonymous) on the rest of the API.
-  - The limiters live in memory per instance, in a bounded cache. Behind a load balancer, move this to the gateway or Redis.
-- **Request limits:** 16 KB body, 8 KB headers, 4 KB JSON strings, nesting depth 10.
+- **Request limits:** 16 KB body, 8 KB headers, 4 KB JSON strings, nesting depth 10. Tomcat keeps its NIO default of 8192 open connections with a 5 s keep-alive. Capping connections lower let a flood of idle keep-alive connections lock legitimate clients out during the tests.
+- **State:** the limiters live in memory per instance, in a bounded cache of 10k clients. Behind a load balancer with several replicas, move them to the gateway or Redis.
 - **Container:**
   - The runtime image is JRE-only and runs as a non-root user with a read-only filesystem.
-  - Limits: 512 MB memory and 1 CPU. The heap is 60% of the limit, metaspace is capped, and the JVM exits on OOM.
+  - Limits: 512 MB memory and 1 CPU (`BACKEND_CPUS`). The heap is 50% of the limit, and metaspace, code cache and direct memory are capped, so the process stays at about 400–480 MB under any load. The JVM exits on OOM.
   - Logs go to stdout and are rotated by Docker: 3 × 10 MB per service.
+
+## Load testing
+
+[k6](https://k6.io) scripts in `loadtest/` run in Docker against the compose stack, so nothing needs to be installed. Each script defines **pass/fail thresholds**, and `run.sh` exits non-zero if any threshold fails.
+
+```bash
+# capacity and stress need the per-client limits raised, otherwise they throttle the single load generator
+RATE_LIMIT_AUTH_PER_MINUTE=100000 RATE_LIMIT_IP_PER_MINUTE=10000000 RATE_LIMIT_USER_PER_MINUTE=1000000 \
+  docker compose up -d --build
+loadtest/run.sh capacity -e RATE=600     # sustained mixed reads/writes from 50 users
+loadtest/run.sh stress -e PEAK=3000      # spike far beyond capacity, then check recovery
+
+docker compose up -d --force-recreate backend   # production limits
+loadtest/run.sh abuse                    # attackers and a legitimate client, from different IPs
+```
+
+Results below were measured on a single developer machine: Docker Desktop on Windows, with the backend limited to **1 vCPU / 512 MB** and PostgreSQL and the load generator on the same host. They show behavior and relative gains, not production capacity.
+
+**Capacity (`capacity.js`)**: 600 req/s plateau, 25% writes, 70% reads, 5% lookups of a missing id.
+
+| | p95 create | p95 list | errors |
+|---|---|---|---|
+| warm JVM | 3.3 ms | 2.0 ms | 0.07% (shed 503s) |
+| cold JVM, first minutes after start | 106 ms | 101 ms | 1.5% |
+
+A freshly started JVM is much slower until the JIT warms up. In production, warm instances up before they receive traffic (readiness gating, a warm-up job, or CDS/AOT caches).
+
+**Stress (`stress.js`)**: ramp to a 3000 req/s target, hold it for 1 minute, then check that a normal client is served again.
+
+| | before the fixes | after |
+|---|---|---|
+| Container restarts | 1 (`OutOfMemoryError: Java heap space`) | 0 |
+| Circuit breaker opened by load | twice (about 60 s of full outage) | never |
+| Responses that are neither served nor cleanly shed | 63,914 (timeouts) | 0 |
+| p99 latency during the spike | 10 s (client timeout) | 1.4 s |
+| Normal client right after the spike | 58% success | 100% success, p95 7 ms |
+| Peak memory | 512 / 512 MB | about 480 / 512 MB |
+
+The fixes were the in-flight limit, the bulkhead, the memory caps and lowering the log level of flood-prone rejections.
+
+**Abuse (`abuse.js`)**: production limits. Attackers flood with a valid-but-abused token, forged tokens, password guessing and oversized or deeply nested payloads. Meanwhile a legitimate client on another IP keeps recording and listing transactions (60 req/min).
+
+| Backend | Hostile traffic | Attackers rejected | Legitimate client |
+|---|---|---|---|
+| 1 vCPU | ~725 req/s | 100% (median 0.24 ms) | 100% OK, p95 122 ms ✅ |
+| 1 vCPU | ~1200 req/s | 100% (median 0.21 ms) | 98.3% OK, p95 637 ms ❌ |
+| 2 vCPU | ~1220 req/s | 100% (median 0.22 ms) | 100% OK, p95 32 ms ✅ |
+
+**What this does and does not prove.** The service rejects application-layer abuse cheaply. It stays up and correct under overload, without crashes, outages or unbounded memory, and it recovers on its own. Legitimate users keep being served until the instance's CPU is saturated just by rejecting traffic. On 1 vCPU that happens at around 1000 hostile req/s; doubling the CPU removes the problem at that volume.
+
+**A single application instance cannot be DDoS-proof on its own.** A volumetric attack (L3/L4 floods, millions of requests from botnets of distinct IPs) saturates the network or CPU before any Java code runs. That has to be absorbed upstream by a CDN/WAF/anti-DDoS service, plus a load balancer or gateway enforcing connection and rate limits, with several replicas behind it. The application-level protections here are the last layer of that defense in depth, not a substitute for it.
 
 ## Configuration
 
@@ -253,10 +320,16 @@ The page size is capped at 100 and the index already ends in `(created_at, id)`,
 | `JWT_TTL` | `PT1H` | Token lifetime (ISO-8601 duration) |
 | `JWT_ISSUER` | `transaction-ledger-app` | `iss` claim |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated frontend origins |
-| `RATE_LIMIT_AUTH_PER_MINUTE` / `RATE_LIMIT_API_PER_MINUTE` | `10` / `120` | Rate limits |
+| `RATE_LIMIT_AUTH_PER_MINUTE` | `10` | Requests/min per IP on `/auth/*` |
+| `RATE_LIMIT_IP_PER_MINUTE` | `600` | Requests/min per IP on the rest of the API (before authentication) |
+| `RATE_LIMIT_USER_PER_MINUTE` | `120` | Requests/min per authenticated user |
+| `MAX_IN_FLIGHT_REQUESTS` | `64` | API requests processed at once before load shedding |
+| `BULKHEAD_MAX_CONCURRENT_CALLS` / `BULKHEAD_MAX_WAIT` | `10` / `500ms` | Concurrent service calls and how long an extra one may wait |
+| `CB_FAILURE_RATE_THRESHOLD`, `CB_SLIDING_WINDOW_SIZE`, `CB_MINIMUM_NUMBER_OF_CALLS`, `CB_WAIT_IN_OPEN_STATE`, `CB_PERMITTED_CALLS_IN_HALF_OPEN` | `50`, `20`, `10`, `30s`, `3` | Circuit breaker |
+| `SERVER_MAX_CONNECTIONS` | `8192` | Open HTTP connections |
 | `SERVER_PORT` | `8080` | HTTP port |
 
-Docker Compose reads `.env` (see `.env.example`): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`.
+Docker Compose reads `.env` (see `.env.example`): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above.
 
 The `test` profile (`application-test.yml`) uses a test-only secret, and its datasource is always replaced by the Testcontainers database, so tests can never reach a real one. In production, consider `springdoc.api-docs.enabled=false`.
 
@@ -265,7 +338,8 @@ The `test` profile (`application-test.yml`) uses a test-only secret, and its dat
 - `GET /transactions/summary`: per-currency totals by direction, as a single `GROUP BY` on the existing index.
 - Keyset pagination (`cursor` parameter), CSV export.
 - Refresh tokens and logout (token denylist). Today, access tokens are short-lived and cannot be revoked before they expire.
-- Distributed rate limiting (gateway or Redis) when running more than one instance.
+- Edge protection (CDN/WAF, gateway rate and connection limits) and distributed rate limiting (gateway or Redis) when running more than one instance.
+- Metrics for rejections and resilience state (Micrometer + Prometheus). Flood-prone rejections log at DEBUG, so metrics should be the way to watch attack volume.
 - Accounts as a separate entity if one user needs several ledgers.
 - A jlink-trimmed runtime image to save roughly 100 MB.
 - The frontend (Vue 3 + Tailwind CSS 4) and its service in `docker-compose.yml`.

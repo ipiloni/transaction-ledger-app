@@ -42,3 +42,6 @@ out/
 ### Local-only material ###
 docs/
 .env
+
+### Load test output ###
+loadtest/results/
