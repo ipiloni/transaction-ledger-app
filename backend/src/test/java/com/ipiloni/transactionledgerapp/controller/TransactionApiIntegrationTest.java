@@ -113,7 +113,7 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest(name = "currency {0}")
-    @ValueSource(strings = {"\"XYZ\"", "\"EU\"", "\"EURO\"", "\"\"", "\"   \"", "null", "\"XAU\"", "\"XXX\"", "\"E1R\"", "\"€\""})
+    @ValueSource(strings = {"\"DEM\"", "\"FRF\"", "\"XYZ\"", "\"EU\"", "\"EURO\"", "\"\"", "\"   \"", "null", "\"XAU\"", "\"XXX\"", "\"E1R\"", "\"€\""})
     void invalidCurrenciesAreRejected(String currency) throws Exception {
         createTransaction(user, body("\"DEBIT\"", "1", currency, "\"x\"", "\"" + VALID_IBAN + "\""))
                 .andExpect(errorBody("VALIDATION_FAILED", 400))
@@ -325,7 +325,8 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest(name = "query {0}")
     @ValueSource(strings = {"?page=-1", "?size=0", "?size=-5", "?size=101", "?size=abc", "?page=1.5",
             "?sort=password,asc", "?sort=createdAt", "?sort=createdAt,sideways", "?sort=id;DROP TABLE users",
-            "?from=yesterday", "?to=2026-13-01T00:00:00Z", "?from=2026-01-01", "?page=99999999999"})
+            "?from=yesterday", "?to=2026-13-01T00:00:00Z", "?from=2026-01-01", "?page=99999999999",
+            "?to=-5000-01-01T00:00:00Z"})
     void invalidQueryParametersAreRejected(String query) throws Exception {
         listTransactions(user, query).andExpect(errorBody("INVALID_PARAMETER", 400));
     }
@@ -359,6 +360,15 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/v1/transactions").header("Authorization", user.bearer())
                         .param("from", "2025-12-31T19:00:01-05:00"))
                 .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @ParameterizedTest(name = "{0}={1}")
+    @CsvSource({"from, +100000-01-01T00:00:00Z", "to, +294277-01-01T00:00:00Z", "to, -5000-01-01T00:00:00Z",
+            "from, 0000-12-31T23:59:59Z"})
+    void datesOutsideTheStorableRangeAreRejectedNotFailed(String name, String value) throws Exception {
+        mockMvc.perform(get("/api/v1/transactions").header("Authorization", user.bearer()).param(name, value))
+                .andExpect(errorBody("INVALID_PARAMETER", 400))
+                .andExpect(jsonPath("$.message").value(containsString(name + ": must be between")));
     }
 
     @Test

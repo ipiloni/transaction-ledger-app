@@ -46,9 +46,16 @@ class FieldValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"XYZ", "eur", "EU", "EURO", " EUR", "XAU", "XXX", "XTS", "E1R"})
+    @ValueSource(strings = {"XYZ", "eur", "EU", "EURO", " EUR", "XAU", "XXX", "XTS", "XDR", "E1R",
+            "DEM", "FRF", "ITL", "ESP", "VEB", "ZWD", "YUM"})
     void unsupportedCurrencies(String code) {
         assertThat(currencyValidator.isValid(code, null)).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void everySupportedCurrencyIsKnownToTheJvmWithMinorUnits() {
+        assertThat(IsoCurrencyValidator.SUPPORTED).allSatisfy(code ->
+                assertThat(java.util.Currency.getInstance(code).getDefaultFractionDigits()).isNotNegative());
     }
 
     @ParameterizedTest

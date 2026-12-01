@@ -25,6 +25,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -98,6 +99,8 @@ public class TransactionService {
     @Transactional(readOnly = true)
     public PageResponse<TransactionResponse> list(UUID ownerId, Instant from, Instant to,
                                                   int page, int size, TransactionSort sort) {
+        requireStorableInstant("from", from);
+        requireStorableInstant("to", to);
         if (from != null && to != null && from.isAfter(to)) {
             throw new ApiException(ErrorCode.INVALID_DATE_RANGE);
         }
@@ -110,18 +113,29 @@ public class TransactionService {
                 .map(TransactionResponse::from));
     }
 
+    /** Instants outside this window cannot be compared with timestamptz (PostgreSQL would fail). */
+    private static void requireStorableInstant(String name, Instant value) {
+        if (value != null && (value.isBefore(MIN_CREATED_AT) || value.isAfter(MAX_CREATED_AT))) {
+            throw new ApiException(ErrorCode.INVALID_PARAMETER,
+                    name + ": must be between " + MIN_CREATED_AT + " and " + MAX_CREATED_AT);
+        }
+    }
+
     private TransactionResponse insert(UUID ownerId, CreateTransactionRequest request, BigDecimal amount,
                                        String idempotencyKey, String requestHash) {
-        Transaction saved = transactionTemplate.execute(status -> transactionRepository.saveAndFlush(
+        // TransactionTemplate.execute is @Nullable by contract; saveAndFlush never returns null.
+        Transaction saved = Objects.requireNonNull(transactionTemplate.execute(status -> transactionRepository.saveAndFlush(
                 new Transaction(userRepository.getReferenceById(ownerId), request.direction(), amount,
                         request.currency(), request.description(), request.counterpartyIban(),
-                        idempotencyKey, requestHash)));
+                        idempotencyKey, requestHash))), "saved transaction");
         log.info("Transaction recorded id={} owner={}", saved.getId(), ownerId);
         return TransactionResponse.from(saved);
     }
 
     private Optional<Transaction> findByIdempotencyKey(UUID ownerId, String idempotencyKey) {
-        return readOnlyTemplate.execute(status -> transactionRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey));
+        Optional<Transaction> found = readOnlyTemplate.execute(
+                status -> transactionRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey));
+        return found == null ? Optional.empty() : found;
     }
 
     private static CreationResult replay(Transaction original, String requestHash) {

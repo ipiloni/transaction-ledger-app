@@ -1,10 +1,13 @@
 package com.ipiloni.transactionledgerapp.exception;
 
+import lombok.Getter;
+
 /**
  * The only application exception. The {@link ErrorCode} decides status, message and log level;
  * {@code clientMessage} optionally replaces the default message and must never contain raw user
  * input or internal details. Stack traces are not captured: the error code identifies the failure.
  */
+@Getter
 public class ApiException extends RuntimeException {
 
     private final ErrorCode errorCode;
@@ -27,11 +30,4 @@ public class ApiException extends RuntimeException {
         this.clientMessage = errorCode.message();
     }
 
-    public ErrorCode getErrorCode() {
-        return errorCode;
-    }
-
-    public String getClientMessage() {
-        return clientMessage;
-    }
 }

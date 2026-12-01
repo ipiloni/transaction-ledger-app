@@ -5,11 +5,24 @@ import jakarta.validation.ConstraintValidatorContext;
 
 import java.util.Currency;
 import java.util.Optional;
-import java.util.regex.Pattern;
+import java.util.Set;
 
 public class IsoCurrencyValidator implements ConstraintValidator<IsoCurrency, String> {
 
-    private static final Pattern FORMAT = Pattern.compile("^[A-Z]{3}$");
+    /**
+     * Currencies this ledger accepts: active ISO 4217 codes only. The JVM still knows withdrawn
+     * currencies (DEM, FRF, ITL, VEB...) and units without minor units (XAU, XDR), so its list alone
+     * is not a safe allowlist. Adding a currency is a product decision and is reviewed like code.
+     */
+    static final Set<String> SUPPORTED = Set.of(
+            // Europe
+            "EUR", "GBP", "CHF", "SEK", "NOK", "DKK", "ISK", "PLN", "CZK", "HUF", "RON", "RSD", "TRY", "UAH",
+            // Americas
+            "USD", "CAD", "MXN", "BRL", "ARS", "CLP", "CLF", "COP", "PEN", "UYU", "PYG", "BOB",
+            // Asia-Pacific
+            "JPY", "CNY", "HKD", "SGD", "KRW", "TWD", "INR", "IDR", "MYR", "THB", "PHP", "VND", "AUD", "NZD",
+            // Middle East and Africa
+            "AED", "SAR", "QAR", "KWD", "BHD", "OMR", "JOD", "ILS", "EGP", "MAD", "ZAR", "NGN", "KES");
 
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {
@@ -21,14 +34,6 @@ public class IsoCurrencyValidator implements ConstraintValidator<IsoCurrency, St
 
     /** Returns the currency only if the code is a well-formed, supported ISO 4217 code. */
     public static Optional<Currency> supported(String code) {
-        if (code == null || !FORMAT.matcher(code).matches()) {
-            return Optional.empty();
-        }
-        try {
-            Currency currency = Currency.getInstance(code);
-            return currency.getDefaultFractionDigits() < 0 ? Optional.empty() : Optional.of(currency);
-        } catch (IllegalArgumentException unknownCode) {
-            return Optional.empty();
-        }
+        return code != null && SUPPORTED.contains(code) ? Optional.of(Currency.getInstance(code)) : Optional.empty();
     }
 }

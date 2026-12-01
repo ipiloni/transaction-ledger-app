@@ -10,8 +10,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * ISO 4217 currency code known to the JVM that has minor units. Codes without minor units
- * (precious metals such as XAU, testing/no-currency codes such as XTS/XXX) are not supported.
+ * Active ISO 4217 currency code supported by the ledger (see {@code IsoCurrencyValidator.SUPPORTED}).
+ * Withdrawn currencies (DEM, FRF...) and units without minor units (XAU, XTS, XXX) are rejected.
  * {@code null} is considered valid; combine with {@code @NotBlank}.
  */
 @Documented
