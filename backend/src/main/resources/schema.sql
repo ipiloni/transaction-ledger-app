@@ -1,0 +1,42 @@
+-- Transaction ledger schema (PostgreSQL). Idempotent: safe to run on every startup.
+-- Hibernate runs with ddl-auto=validate; this file is the single source of truth.
+
+CREATE TABLE IF NOT EXISTS users (
+    id            UUID         PRIMARY KEY,
+    email         VARCHAR(254) NOT NULL,
+    password_hash VARCHAR(100) NOT NULL,
+    created_at    TIMESTAMPTZ  NOT NULL,
+    CONSTRAINT uk_users_email UNIQUE (email),
+    CONSTRAINT ck_users_email_lowercase CHECK (email = lower(email))
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+    id                UUID          PRIMARY KEY,
+    user_id           UUID          NOT NULL,
+    direction         VARCHAR(6)    NOT NULL,
+    amount            NUMERIC(19,4) NOT NULL,
+    currency          CHAR(3)       NOT NULL,
+    description       VARCHAR(255)  NOT NULL,
+    counterparty_iban VARCHAR(34)   NOT NULL,
+    idempotency_key   VARCHAR(64),
+    request_hash      CHAR(64),
+    created_at        TIMESTAMPTZ   NOT NULL,
+    CONSTRAINT fk_transactions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT ck_transactions_direction CHECK (direction IN ('DEBIT', 'CREDIT')),
+    CONSTRAINT ck_transactions_amount_positive CHECK (amount > 0),
+    CONSTRAINT ck_transactions_currency_format CHECK (currency ~ '^[A-Z]{3}$'),
+    CONSTRAINT ck_transactions_description_not_blank CHECK (btrim(description) <> ''),
+    CONSTRAINT ck_transactions_iban_format CHECK (counterparty_iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'),
+    CONSTRAINT ck_transactions_idempotency_pair CHECK ((idempotency_key IS NULL) = (request_hash IS NULL))
+);
+
+-- History query: WHERE user_id = ? AND created_at BETWEEN ? AND ? ORDER BY created_at DESC, id DESC.
+-- Covers the owner filter, the range scan and the full ordering (including the tiebreaker),
+-- and is also the index a future keyset-pagination query would use.
+CREATE INDEX IF NOT EXISTS ix_transactions_user_created
+    ON transactions (user_id, created_at DESC, id DESC);
+
+-- One idempotency key per user; keys of different users never collide.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_transactions_user_idempotency_key
+    ON transactions (user_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;

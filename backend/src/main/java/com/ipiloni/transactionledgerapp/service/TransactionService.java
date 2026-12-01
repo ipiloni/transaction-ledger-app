@@ -1,0 +1,161 @@
+package com.ipiloni.transactionledgerapp.service;
+
+import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
+import com.ipiloni.transactionledgerapp.dto.PageResponse;
+import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
+import com.ipiloni.transactionledgerapp.dto.TransactionSort;
+import com.ipiloni.transactionledgerapp.entity.Transaction;
+import com.ipiloni.transactionledgerapp.exception.ApiException;
+import com.ipiloni.transactionledgerapp.exception.ErrorCode;
+import com.ipiloni.transactionledgerapp.repository.TransactionRepository;
+import com.ipiloni.transactionledgerapp.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.Currency;
+import java.util.HexFormat;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Transaction use cases. The owner id always comes from the authenticated principal (never from
+ * the request) and every repository call is scoped by it.
+ */
+@Slf4j
+@Service
+public class TransactionService {
+
+    /** Substitutes for an open-ended date range; both lie inside PostgreSQL's timestamptz range. */
+    static final Instant MIN_CREATED_AT = Instant.parse("0001-01-01T00:00:00Z");
+    static final Instant MAX_CREATED_AT = Instant.parse("9999-12-31T23:59:59.999999Z");
+
+    private final TransactionRepository transactionRepository;
+    private final UserRepository userRepository;
+    private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate readOnlyTemplate;
+
+    public TransactionService(TransactionRepository transactionRepository, UserRepository userRepository,
+                              PlatformTransactionManager transactionManager) {
+        this.transactionRepository = transactionRepository;
+        this.userRepository = userRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.readOnlyTemplate = new TransactionTemplate(transactionManager);
+        this.readOnlyTemplate.setReadOnly(true);
+    }
+
+    /** Result of a create call; {@code replayed} is true when an idempotent retry returned the original. */
+    public record CreationResult(TransactionResponse transaction, boolean replayed) {
+    }
+
+    /**
+     * Records a transaction for {@code ownerId}. With an idempotency key, a retry carrying the same
+     * payload returns the original transaction instead of creating a duplicate, and the same key
+     * with a different payload is rejected.
+     *
+     * <p>Not annotated with @Transactional on purpose: the insert and the conflict recovery must run
+     * in separate transactions, because PostgreSQL aborts a transaction after a constraint violation.
+     */
+    public CreationResult create(UUID ownerId, String idempotencyKey, CreateTransactionRequest request) {
+        BigDecimal amount = normalizeAmount(request.amount(), request.currency());
+        if (idempotencyKey == null) {
+            return new CreationResult(insert(ownerId, request, amount, null, null), false);
+        }
+        String requestHash = requestHash(request, amount);
+        Optional<Transaction> previous = findByIdempotencyKey(ownerId, idempotencyKey);
+        if (previous.isPresent()) {
+            return replay(previous.get(), requestHash);
+        }
+        try {
+            return new CreationResult(insert(ownerId, request, amount, idempotencyKey, requestHash), false);
+        } catch (DataIntegrityViolationException concurrentDuplicate) {
+            // A concurrent request with the same key won the race on ux_transactions_user_idempotency_key.
+            Transaction winner = findByIdempotencyKey(ownerId, idempotencyKey)
+                    .orElseThrow(() -> concurrentDuplicate);
+            return replay(winner, requestHash);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public TransactionResponse get(UUID ownerId, UUID transactionId) {
+        // Missing and foreign ids are indistinguishable (404) so ids cannot be probed.
+        return transactionRepository.findByIdAndUserId(transactionId, ownerId)
+                .map(TransactionResponse::from)
+                .orElseThrow(() -> new ApiException(ErrorCode.TRANSACTION_NOT_FOUND));
+    }
+
+    /** Both bounds are inclusive; a missing bound means "unbounded" on that side. */
+    @Transactional(readOnly = true)
+    public PageResponse<TransactionResponse> list(UUID ownerId, Instant from, Instant to,
+                                                  int page, int size, TransactionSort sort) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new ApiException(ErrorCode.INVALID_DATE_RANGE);
+        }
+        PageRequest pageRequest = PageRequest.of(page, size, sort.toSort());
+        return PageResponse.from(transactionRepository.findByUserIdAndCreatedAtBetween(
+                        ownerId,
+                        from == null ? MIN_CREATED_AT : from,
+                        to == null ? MAX_CREATED_AT : to,
+                        pageRequest)
+                .map(TransactionResponse::from));
+    }
+
+    private TransactionResponse insert(UUID ownerId, CreateTransactionRequest request, BigDecimal amount,
+                                       String idempotencyKey, String requestHash) {
+        Transaction saved = transactionTemplate.execute(status -> transactionRepository.saveAndFlush(
+                new Transaction(userRepository.getReferenceById(ownerId), request.direction(), amount,
+                        request.currency(), request.description(), request.counterpartyIban(),
+                        idempotencyKey, requestHash)));
+        log.info("Transaction recorded id={} owner={}", saved.getId(), ownerId);
+        return TransactionResponse.from(saved);
+    }
+
+    private Optional<Transaction> findByIdempotencyKey(UUID ownerId, String idempotencyKey) {
+        return readOnlyTemplate.execute(status -> transactionRepository.findByUserIdAndIdempotencyKey(ownerId, idempotencyKey));
+    }
+
+    private static CreationResult replay(Transaction original, String requestHash) {
+        if (!original.getRequestHash().equals(requestHash)) {
+            throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+        }
+        log.debug("Idempotent replay id={}", original.getId());
+        return new CreationResult(TransactionResponse.from(original), true);
+    }
+
+    /**
+     * Precision policy: the amount may not carry more decimals than the currency's minor units
+     * (EUR 2, JPY 0, KWD 3). Trailing zeros are ignored ("10.500" EUR is fine) and the value is
+     * rescaled to the currency's minor units, which never rounds because of the check above.
+     */
+    static BigDecimal normalizeAmount(BigDecimal amount, String currencyCode) {
+        int minorUnits = Currency.getInstance(currencyCode).getDefaultFractionDigits();
+        if (amount.stripTrailingZeros().scale() > minorUnits) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                    "amount: must have at most " + minorUnits + " decimal places for " + currencyCode);
+        }
+        return amount.setScale(minorUnits, RoundingMode.UNNECESSARY);
+    }
+
+    /** Fingerprint of the normalized payload, used to detect idempotency-key reuse. */
+    static String requestHash(CreateTransactionRequest request, BigDecimal normalizedAmount) {
+        String canonical = String.join("\u001F",
+                request.direction().name(), normalizedAmount.toPlainString(), request.currency(),
+                request.description(), request.counterpartyIban());
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required by every Java platform", impossible);
+        }
+    }
+}
