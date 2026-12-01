@@ -44,6 +44,9 @@ services:
       RATE_LIMIT_IP_PER_MINUTE: ${RATE_LIMIT_IP_PER_MINUTE:-600}
       RATE_LIMIT_USER_PER_MINUTE: ${RATE_LIMIT_USER_PER_MINUTE:-120}
       MAX_IN_FLIGHT_REQUESTS: ${MAX_IN_FLIGHT_REQUESTS:-64}
+      # Behind the frontend's nginx: take the client IP from X-Forwarded-For set by that trusted proxy,
+      # so per-IP rate limits apply per user and not to nginx as a whole.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
     ports:
       - "${BACKEND_PORT:-8080}:8080"
     mem_limit: 512m
@@ -51,6 +54,25 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:8080"
+    mem_limit: 64m
+    cpus: "0.5"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
     security_opt:
       - no-new-privileges:true
     logging: *logging

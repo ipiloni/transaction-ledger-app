@@ -5,13 +5,14 @@ import com.ipiloni.transactionledgerapp.dto.LoginRequest;
 import com.ipiloni.transactionledgerapp.dto.RegisterRequest;
 import com.ipiloni.transactionledgerapp.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,12 +43,13 @@ public interface AuthApi {
                     + "SameSite=Strict; Path=/"))
     @ApiResponse(responseCode = "401", description = "Invalid email or password (INVALID_CREDENTIALS)")
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request);
+    AuthResponse login(@Valid @RequestBody LoginRequest request, @Parameter(hidden = true) HttpServletResponse response);
 
     @Operation(summary = "Log out",
             description = "Deletes the session cookie. Tokens are stateless JWTs, so a token copied elsewhere stays "
                     + "valid until it expires.")
     @ApiResponse(responseCode = "204", description = "Session cookie cleared")
     @PostMapping("/logout")
-    ResponseEntity<Void> logout();
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(@Parameter(hidden = true) HttpServletResponse response);
 }

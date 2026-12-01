@@ -6,8 +6,8 @@ import com.ipiloni.transactionledgerapp.dto.RegisterRequest;
 import com.ipiloni.transactionledgerapp.dto.UserResponse;
 import com.ipiloni.transactionledgerapp.security.SessionCookies;
 import com.ipiloni.transactionledgerapp.service.AuthService;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
@@ -27,17 +27,21 @@ public class AuthController implements AuthApi {
         return authService.register(request);
     }
 
+    /**
+     * Cookies are added straight to the servlet response. Declaring them as ResponseEntity headers would
+     * make Spring MVC replace every Set-Cookie written earlier in the request, including the CSRF cookie
+     * the security filter has just issued.
+     */
     @Override
-    public ResponseEntity<AuthResponse> login(LoginRequest request) {
-        AuthResponse response = authService.login(request);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE,
-                        SessionCookies.create(response.accessToken(), Duration.ofSeconds(response.expiresIn())).toString())
-                .body(response);
+    public AuthResponse login(LoginRequest request, HttpServletResponse response) {
+        AuthResponse auth = authService.login(request);
+        response.addHeader(HttpHeaders.SET_COOKIE,
+                SessionCookies.create(auth.accessToken(), Duration.ofSeconds(auth.expiresIn())).toString());
+        return auth;
     }
 
     @Override
-    public ResponseEntity<Void> logout() {
-        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, SessionCookies.expired().toString()).build();
+    public void logout(HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, SessionCookies.expired().toString());
     }
 }
