@@ -5,9 +5,11 @@ CREATE TABLE IF NOT EXISTS users (
     id            UUID         PRIMARY KEY,
     email         VARCHAR(254) NOT NULL,
     password_hash VARCHAR(100) NOT NULL,
+    full_name     VARCHAR(100) NOT NULL,
     created_at    TIMESTAMPTZ  NOT NULL,
     CONSTRAINT uk_users_email UNIQUE (email),
-    CONSTRAINT ck_users_email_lowercase CHECK (email = lower(email))
+    CONSTRAINT ck_users_email_lowercase CHECK (email = lower(email)),
+    CONSTRAINT ck_users_full_name_not_blank CHECK (btrim(full_name) <> '')
 );
 
 CREATE TABLE IF NOT EXISTS transactions (
@@ -18,6 +20,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     currency          CHAR(3)       NOT NULL,
     description       VARCHAR(255)  NOT NULL,
     counterparty_iban VARCHAR(34)   NOT NULL,
+    counterparty_name VARCHAR(100),
     idempotency_key   VARCHAR(64),
     request_hash      CHAR(64),
     created_at        TIMESTAMPTZ   NOT NULL,
@@ -40,3 +43,19 @@ CREATE INDEX IF NOT EXISTS ix_transactions_user_created
 CREATE UNIQUE INDEX IF NOT EXISTS ux_transactions_user_idempotency_key
     ON transactions (user_id, idempotency_key)
     WHERE idempotency_key IS NOT NULL;
+
+-- Payees a user saved to record transactions with them faster. One entry per IBAN per user.
+CREATE TABLE IF NOT EXISTS recipients (
+    id         UUID         PRIMARY KEY,
+    user_id    UUID         NOT NULL,
+    name       VARCHAR(100) NOT NULL,
+    iban       VARCHAR(34)  NOT NULL,
+    created_at TIMESTAMPTZ  NOT NULL,
+    CONSTRAINT fk_recipients_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT uk_recipients_user_iban UNIQUE (user_id, iban),
+    CONSTRAINT ck_recipients_name_not_blank CHECK (btrim(name) <> ''),
+    CONSTRAINT ck_recipients_iban_format CHECK (iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$')
+);
+
+-- The recipients list is always read per owner, sorted by name.
+CREATE INDEX IF NOT EXISTS ix_recipients_user_name ON recipients (user_id, name);

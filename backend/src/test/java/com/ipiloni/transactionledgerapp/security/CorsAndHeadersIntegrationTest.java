@@ -66,7 +66,7 @@ class CorsAndHeadersIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void disallowedMethodsAndHeadersAreRejected() throws Exception {
-        preflight(ALLOWED_ORIGIN, "DELETE", "authorization").andExpect(errorBody("CORS_ORIGIN_NOT_ALLOWED", 403));
+        preflight(ALLOWED_ORIGIN, "PATCH", "authorization").andExpect(errorBody("CORS_ORIGIN_NOT_ALLOWED", 403));
         preflight(ALLOWED_ORIGIN, "POST", "x-custom-header").andExpect(errorBody("CORS_ORIGIN_NOT_ALLOWED", 403));
     }
 

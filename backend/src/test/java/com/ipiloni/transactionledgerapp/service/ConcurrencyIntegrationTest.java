@@ -47,7 +47,7 @@ class ConcurrencyIntegrationTest extends AbstractIntegrationTest {
         List<Callable<MockHttpServletResponse>> tasks = new ArrayList<>();
         for (int i = 0; i < THREADS; i++) {
             tasks.add(() -> mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                    .content(credentials("race@example.com", PASSWORD))).andReturn().getResponse());
+                    .content(registration("race@example.com", PASSWORD))).andReturn().getResponse());
         }
 
         List<MockHttpServletResponse> responses = runConcurrently(tasks);

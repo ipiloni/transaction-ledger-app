@@ -7,8 +7,15 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-@Schema(description = "New account credentials")
+@Schema(description = "New account: holder name and credentials")
 public record RegisterRequest(
+        @Schema(description = "Account holder's name; Unicode NFC-normalized and trimmed", example = "Jane Doe",
+                minLength = 2, maxLength = 100)
+        @NotBlank @Size(min = 2, max = 100)
+        @Pattern(regexp = ValidationPatterns.PERSON_NAME,
+                message = "must contain only letters, spaces, apostrophes, dots and hyphens")
+        String fullName,
+
         @Schema(description = "Trimmed and lower-cased; must be unique", example = "jane.doe@example.com",
                 maxLength = 254)
         @NotBlank @Size(max = 254)
@@ -26,6 +33,7 @@ public record RegisterRequest(
         String password) {
 
     public RegisterRequest {
+        fullName = InputNormalizer.text(fullName);
         email = InputNormalizer.trimLower(email);
         password = InputNormalizer.password(password);
     }
@@ -33,6 +41,6 @@ public record RegisterRequest(
     /** Never print the password, even in debug output. */
     @Override
     public String toString() {
-        return "RegisterRequest[email=" + email + ", password=***]";
+        return "RegisterRequest[fullName=" + fullName + ", email=" + email + ", password=***]";
     }
 }

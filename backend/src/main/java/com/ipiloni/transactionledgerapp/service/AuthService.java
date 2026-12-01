@@ -46,7 +46,8 @@ public class AuthService {
             throw new ApiException(ErrorCode.EMAIL_ALREADY_REGISTERED);
         }
         try {
-            User user = userRepository.saveAndFlush(new User(request.email(), passwordEncoder.encode(request.password())));
+            User user = userRepository.saveAndFlush(
+                    new User(request.email(), passwordEncoder.encode(request.password()), request.fullName()));
             log.info("User registered id={}", user.getId());
             return UserResponse.from(user);
         } catch (DataIntegrityViolationException concurrentRegistration) {

@@ -17,6 +17,10 @@ app:
     ip-per-minute: 100000
     user-per-minute: 10000
 
+ledger:
+  demo-data:
+    enabled: false
+
 logging:
   level:
     com.ipiloni.transactionledgerapp: DEBUG

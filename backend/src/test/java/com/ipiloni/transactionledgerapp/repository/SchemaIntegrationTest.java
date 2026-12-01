@@ -26,7 +26,7 @@ class SchemaIntegrationTest extends AbstractIntegrationTest {
 
     private UUID insertUser(String email) {
         UUID id = UUID.randomUUID();
-        jdbcTemplate.update("INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, 'x', now())",
+        jdbcTemplate.update("INSERT INTO users (id, email, password_hash, full_name, created_at) VALUES (?, ?, 'x', 'Jane Doe', now())",
                 id, email);
         return id;
     }

@@ -38,7 +38,7 @@ public abstract class AbstractIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
-        jdbcTemplate.execute("TRUNCATE TABLE transactions, users");
+        jdbcTemplate.execute("TRUNCATE TABLE transactions, recipients, users");
     }
 
     /** A registered user with a valid token. */
@@ -51,7 +51,7 @@ public abstract class AbstractIntegrationTest {
     protected TestUser registerAndLogin(String email) throws Exception {
         JsonNode registered = json(mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(credentials(email, PASSWORD)))
+                        .content(registration(email, PASSWORD)))
                 .andExpect(status().isCreated()));
         JsonNode login = json(mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -59,6 +59,11 @@ public abstract class AbstractIntegrationTest {
                 .andExpect(status().isOk()));
         return new TestUser(UUID.fromString(registered.get("id").asString()), email,
                 login.get("accessToken").asString());
+    }
+
+    /** Registration body: a holder name plus the credentials. */
+    protected static String registration(String email, String password) {
+        return "{\"fullName\":\"Jane Doe\",\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
     }
 
     protected static String credentials(String email, String password) {

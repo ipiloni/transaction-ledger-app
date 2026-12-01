@@ -57,6 +57,10 @@ public class Transaction implements Persistable<UUID> {
     @Column(name = "counterparty_iban", nullable = false, updatable = false, length = 34)
     private String counterpartyIban;
 
+    /** The saved recipient's name when the IBAN is one of the owner's recipients; null otherwise. */
+    @Column(name = "counterparty_name", updatable = false, length = 100)
+    private String counterpartyName;
+
     @Column(name = "idempotency_key", updatable = false, length = 64)
     private String idempotencyKey;
 
@@ -68,15 +72,16 @@ public class Transaction implements Persistable<UUID> {
     private Instant createdAt;
 
     public Transaction(User user, TransactionDirection direction, BigDecimal amount, String currency,
-                       String description, String counterpartyIban, String idempotencyKey, String requestHash) {
-        this(user, direction, amount, currency, description, counterpartyIban, idempotencyKey, requestHash,
-                Instant.now());
+                       String description, String counterpartyIban, String counterpartyName,
+                       String idempotencyKey, String requestHash) {
+        this(user, direction, amount, currency, description, counterpartyIban, counterpartyName, idempotencyKey,
+                requestHash, Instant.now());
     }
 
     /** Allows an explicit creation time (used by tests to build deterministic histories). */
     Transaction(User user, TransactionDirection direction, BigDecimal amount, String currency,
-                String description, String counterpartyIban, String idempotencyKey, String requestHash,
-                Instant createdAt) {
+                String description, String counterpartyIban, String counterpartyName, String idempotencyKey,
+                String requestHash, Instant createdAt) {
         this.id = UUID.randomUUID();
         this.user = user;
         this.direction = direction;
@@ -84,6 +89,7 @@ public class Transaction implements Persistable<UUID> {
         this.currency = currency;
         this.description = description;
         this.counterpartyIban = counterpartyIban;
+        this.counterpartyName = counterpartyName;
         this.idempotencyKey = idempotencyKey;
         this.requestHash = requestHash;
         // PostgreSQL stores microseconds; truncating keeps the in-memory value equal to the stored one.

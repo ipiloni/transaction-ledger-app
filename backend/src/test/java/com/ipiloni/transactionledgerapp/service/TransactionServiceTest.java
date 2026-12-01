@@ -4,11 +4,13 @@ import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
 import com.ipiloni.transactionledgerapp.dto.PageResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionSort;
+import com.ipiloni.transactionledgerapp.entity.Recipient;
 import com.ipiloni.transactionledgerapp.entity.Transaction;
 import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
 import com.ipiloni.transactionledgerapp.entity.User;
 import com.ipiloni.transactionledgerapp.exception.ApiException;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
+import com.ipiloni.transactionledgerapp.repository.RecipientRepository;
 import com.ipiloni.transactionledgerapp.repository.TransactionRepository;
 import com.ipiloni.transactionledgerapp.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +54,8 @@ class TransactionServiceTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private RecipientRepository recipientRepository;
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     private TransactionService service;
@@ -60,8 +64,8 @@ class TransactionServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        service = new TransactionService(transactionRepository, userRepository, transactionManager);
-        owner = new User("owner@example.com", "hash");
+        service = new TransactionService(transactionRepository, userRepository, recipientRepository, transactionManager);
+        owner = new User("owner@example.com", "hash", "Jane Doe");
     }
 
     private static CreateTransactionRequest request(String amount, String currency) {
@@ -89,6 +93,19 @@ class TransactionServiceTest {
         assertThat(result.replayed()).isFalse();
         assertThat(result.transaction().amount()).isEqualTo(new BigDecimal("10.50"));
         verify(transactionRepository, never()).findByUserIdAndIdempotencyKey(any(), any());
+    }
+
+    @Test
+    void aSavedRecipientsNameIsKeptWithTheTransaction() {
+        saveReturnsArgument();
+        when(recipientRepository.findByUserIdAndIban(OWNER, IBAN))
+                .thenReturn(Optional.of(new Recipient(owner, "Northside Lettings", IBAN)));
+
+        service.create(OWNER, null, request("10", "EUR"));
+
+        ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getCounterpartyName()).isEqualTo("Northside Lettings");
     }
 
     @Test
@@ -135,7 +152,7 @@ class TransactionServiceTest {
     void replayReturnsTheOriginalForTheSamePayload() {
         CreateTransactionRequest request = request("10", "EUR");
         Transaction original = new Transaction(owner, TransactionDirection.DEBIT, new BigDecimal("10.00"), "EUR",
-                "Rent", IBAN, "key-12345", TransactionService.requestHash(request, new BigDecimal("10.00")));
+                "Rent", IBAN, null, "key-12345", TransactionService.requestHash(request, new BigDecimal("10.00")));
         when(transactionRepository.findByUserIdAndIdempotencyKey(OWNER, "key-12345")).thenReturn(Optional.of(original));
 
         TransactionService.CreationResult result = service.create(OWNER, "key-12345", request);
@@ -148,7 +165,7 @@ class TransactionServiceTest {
     @Test
     void replayWithADifferentPayloadIsRejected() {
         Transaction original = new Transaction(owner, TransactionDirection.DEBIT, new BigDecimal("10.00"), "EUR",
-                "Rent", IBAN, "key-12345", "0".repeat(64));
+                "Rent", IBAN, null, "key-12345", "0".repeat(64));
         when(transactionRepository.findByUserIdAndIdempotencyKey(OWNER, "key-12345")).thenReturn(Optional.of(original));
 
         assertThatThrownBy(() -> service.create(OWNER, "key-12345", request("10", "EUR")))
@@ -160,7 +177,7 @@ class TransactionServiceTest {
     void concurrentDuplicateKeyReplaysTheWinner() {
         CreateTransactionRequest request = request("10", "EUR");
         Transaction winner = new Transaction(owner, TransactionDirection.DEBIT, new BigDecimal("10.00"), "EUR",
-                "Rent", IBAN, "key-12345", TransactionService.requestHash(request, new BigDecimal("10.00")));
+                "Rent", IBAN, null, "key-12345", TransactionService.requestHash(request, new BigDecimal("10.00")));
         when(userRepository.getReferenceById(OWNER)).thenReturn(owner);
         when(transactionRepository.findByUserIdAndIdempotencyKey(OWNER, "key-12345"))
                 .thenReturn(Optional.empty(), Optional.of(winner));
@@ -185,7 +202,7 @@ class TransactionServiceTest {
     @Test
     void getReturnsOnlyTheOwnersTransaction() {
         Transaction transaction = new Transaction(owner, TransactionDirection.CREDIT, new BigDecimal("5.00"), "EUR",
-                "x", IBAN, null, null);
+                "x", IBAN, null, null, null);
         when(transactionRepository.findByIdAndUserId(transaction.getId(), OWNER)).thenReturn(Optional.of(transaction));
 
         TransactionResponse response = service.get(OWNER, transaction.getId());
@@ -225,7 +242,7 @@ class TransactionServiceTest {
         Instant from = Instant.parse("2026-01-01T00:00:00Z");
         Instant to = Instant.parse("2026-01-31T00:00:00Z");
         Transaction transaction = new Transaction(owner, TransactionDirection.DEBIT, new BigDecimal("1.00"), "EUR",
-                "x", IBAN, null, null);
+                "x", IBAN, null, null, null);
         when(transactionRepository.findByUserIdAndCreatedAtBetween(eq(OWNER), eq(from), eq(to), any()))
                 .thenReturn(new PageImpl<>(List.of(transaction), PageRequest.of(0, 20), 1));
 

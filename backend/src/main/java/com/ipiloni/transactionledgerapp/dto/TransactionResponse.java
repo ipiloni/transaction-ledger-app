@@ -19,6 +19,8 @@ public record TransactionResponse(
         @Schema(example = "EUR") String currency,
         @Schema(example = "Monthly rent payment") String description,
         @Schema(example = "DE89370400440532013000") String counterpartyIban,
+        @Schema(description = "The saved recipient's name when the counterparty IBAN is one of the user's "
+                + "recipients", example = "Northside Lettings", types = {"string", "null"}) String counterpartyName,
         @Schema(example = "2026-12-01T09:00:00Z") Instant createdAt) {
 
     /**
@@ -34,6 +36,7 @@ public record TransactionResponse(
                 transaction.getCurrency(),
                 transaction.getDescription(),
                 transaction.getCounterpartyIban(),
+                transaction.getCounterpartyName(),
                 transaction.getCreatedAt());
     }
 }

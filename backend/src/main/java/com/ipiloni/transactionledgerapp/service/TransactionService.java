@@ -4,9 +4,11 @@ import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
 import com.ipiloni.transactionledgerapp.dto.PageResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionSort;
+import com.ipiloni.transactionledgerapp.entity.Recipient;
 import com.ipiloni.transactionledgerapp.entity.Transaction;
 import com.ipiloni.transactionledgerapp.exception.ApiException;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
+import com.ipiloni.transactionledgerapp.repository.RecipientRepository;
 import com.ipiloni.transactionledgerapp.repository.TransactionRepository;
 import com.ipiloni.transactionledgerapp.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -43,13 +45,15 @@ public class TransactionService {
 
     private final TransactionRepository transactionRepository;
     private final UserRepository userRepository;
+    private final RecipientRepository recipientRepository;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readOnlyTemplate;
 
     public TransactionService(TransactionRepository transactionRepository, UserRepository userRepository,
-                              PlatformTransactionManager transactionManager) {
+                              RecipientRepository recipientRepository, PlatformTransactionManager transactionManager) {
         this.transactionRepository = transactionRepository;
         this.userRepository = userRepository;
+        this.recipientRepository = recipientRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.readOnlyTemplate = new TransactionTemplate(transactionManager);
         this.readOnlyTemplate.setReadOnly(true);
@@ -127,9 +131,15 @@ public class TransactionService {
         Transaction saved = Objects.requireNonNull(transactionTemplate.execute(status -> transactionRepository.saveAndFlush(
                 new Transaction(userRepository.getReferenceById(ownerId), request.direction(), amount,
                         request.currency(), request.description(), request.counterpartyIban(),
-                        idempotencyKey, requestHash))), "saved transaction");
+                        savedRecipientName(ownerId, request.counterpartyIban()), idempotencyKey, requestHash))),
+                "saved transaction");
         log.info("Transaction recorded id={} owner={}", saved.getId(), ownerId);
         return TransactionResponse.from(saved);
+    }
+
+    /** When the IBAN is one of the owner's saved recipients, the entry keeps that name for the history. */
+    private String savedRecipientName(UUID ownerId, String iban) {
+        return recipientRepository.findByUserIdAndIban(ownerId, iban).map(Recipient::getName).orElse(null);
     }
 
     private Optional<Transaction> findByIdempotencyKey(UUID ownerId, String idempotencyKey) {

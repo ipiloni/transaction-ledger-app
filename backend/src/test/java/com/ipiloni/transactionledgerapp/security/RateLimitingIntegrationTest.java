@@ -43,7 +43,7 @@ class RateLimitingIntegrationTest extends AbstractIntegrationTest {
     private String tokenFor(String email) throws Exception {
         String ip = newIp();
         mockMvc.perform(post("/api/v1/auth/register").with(from(ip)).contentType(MediaType.APPLICATION_JSON)
-                .content(credentials(email, PASSWORD))).andExpect(status().isCreated());
+                .content(registration(email, PASSWORD))).andExpect(status().isCreated());
         String body = mockMvc.perform(post("/api/v1/auth/login").with(from(ip)).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(email, PASSWORD)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

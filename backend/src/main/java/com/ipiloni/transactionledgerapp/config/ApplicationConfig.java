@@ -15,7 +15,7 @@ import tools.jackson.databind.type.LogicalType;
 import java.time.Clock;
 
 @Configuration
-@EnableConfigurationProperties(AppProperties.class)
+@EnableConfigurationProperties({AppProperties.class, LedgerProperties.class})
 public class ApplicationConfig {
 
     @Bean

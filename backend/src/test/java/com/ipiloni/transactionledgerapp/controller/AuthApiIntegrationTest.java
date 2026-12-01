@@ -29,7 +29,7 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void registerNormalizesEmailHashesPasswordAndNeverReturnsIt() throws Exception {
-        register(credentials("  Jane.Doe@Example.COM ", PASSWORD))
+        register(registration("  Jane.Doe@Example.COM ", PASSWORD))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isString())
                 .andExpect(jsonPath("$.email").value("jane.doe@example.com"))
@@ -45,8 +45,8 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void duplicateEmailIsRejectedCaseInsensitively() throws Exception {
-        register(credentials("dup@example.com", PASSWORD)).andExpect(status().isCreated());
-        register(credentials("DUP@example.com", PASSWORD)).andExpect(errorBody("EMAIL_ALREADY_REGISTERED", 409));
+        register(registration("dup@example.com", PASSWORD)).andExpect(status().isCreated());
+        register(registration("DUP@example.com", PASSWORD)).andExpect(errorBody("EMAIL_ALREADY_REGISTERED", 409));
     }
 
     @ParameterizedTest
@@ -68,15 +68,15 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
     void passwordLongerThan72Bytes() throws Exception {
         // 30 characters but 90 bytes in UTF-8: passes the size check, fails the BCrypt byte limit.
         String multiByte = "€".repeat(30);
-        register(credentials("bytes@example.com", multiByte))
+        register(registration("bytes@example.com", multiByte))
                 .andExpect(errorBody("VALIDATION_FAILED", 400))
                 .andExpect(jsonPath("$.message").value(containsString("72 bytes")));
-        register(credentials("chars@example.com", "a".repeat(73))).andExpect(errorBody("VALIDATION_FAILED", 400));
+        register(registration("chars@example.com", "a".repeat(73))).andExpect(errorBody("VALIDATION_FAILED", 400));
     }
 
     @Test
     void passwordOfExactly72CharactersIsAccepted() throws Exception {
-        register(credentials("max@example.com", "a".repeat(72))).andExpect(status().isCreated());
+        register(registration("max@example.com", "a".repeat(72))).andExpect(status().isCreated());
         login(credentials("max@example.com", "a".repeat(72))).andExpect(status().isOk());
     }
 
@@ -98,7 +98,7 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void passwordTypedWithAnotherUnicodeEncodingStillLogsIn() throws Exception {
-        register(credentials("unicode@example.com", "contraseña-segura")).andExpect(status().isCreated());
+        register(registration("unicode@example.com", "contraseña-segura")).andExpect(status().isCreated());
 
         login(credentials("unicode@example.com", "contraseña-segura")).andExpect(status().isOk());
         login(credentials("unicode@example.com", "contraseña-segura")).andExpect(status().isOk());

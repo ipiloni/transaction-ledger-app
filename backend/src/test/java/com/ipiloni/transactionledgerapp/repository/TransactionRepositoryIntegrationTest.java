@@ -37,14 +37,14 @@ class TransactionRepositoryIntegrationTest extends AbstractIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     private User saveUser(String email) {
-        return userRepository.saveAndFlush(new User(email, "hash"));
+        return userRepository.saveAndFlush(new User(email, "hash", "Jane Doe"));
     }
 
     @Test
     void persistsAndReadsBackExactValues() {
         User user = saveUser("exact@example.com");
         Transaction saved = transactionRepository.saveAndFlush(new Transaction(user, TransactionDirection.CREDIT,
-                new BigDecimal("999999999999999.9999"), "EUR", "Café ☕ – 東京", VALID_IBAN, null, null));
+                new BigDecimal("999999999999999.9999"), "EUR", "Café ☕ – 東京", VALID_IBAN, null, null, null));
 
         Transaction loaded = transactionRepository.findByIdAndUserId(saved.getId(), user.getId()).orElseThrow();
 
@@ -58,7 +58,7 @@ class TransactionRepositoryIntegrationTest extends AbstractIntegrationTest {
     void smallestPositiveAmountIsStored() {
         User user = saveUser("tiny@example.com");
         Transaction saved = transactionRepository.saveAndFlush(new Transaction(user, TransactionDirection.DEBIT,
-                new BigDecimal("0.0001"), "CLF", "x", VALID_IBAN, null, null));
+                new BigDecimal("0.0001"), "CLF", "x", VALID_IBAN, null, null, null));
         assertThat(transactionRepository.findByIdAndUserId(saved.getId(), user.getId()).orElseThrow().getAmount())
                 .isEqualByComparingTo("0.0001");
     }
@@ -135,10 +135,10 @@ class TransactionRepositoryIntegrationTest extends AbstractIntegrationTest {
         User user = saveUser("rollback@example.com");
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
             transactionRepository.saveAndFlush(new Transaction(user, TransactionDirection.DEBIT, BigDecimal.ONE,
-                    "EUR", "first", VALID_IBAN, null, null));
+                    "EUR", "first", VALID_IBAN, null, null, null));
             // Violates ck_transactions_amount_positive: the first insert must be rolled back too.
             transactionRepository.saveAndFlush(new Transaction(user, TransactionDirection.DEBIT,
-                    new BigDecimal("-1"), "EUR", "second", VALID_IBAN, null, null));
+                    new BigDecimal("-1"), "EUR", "second", VALID_IBAN, null, null, null));
         })).isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM transactions", Long.class)).isZero();

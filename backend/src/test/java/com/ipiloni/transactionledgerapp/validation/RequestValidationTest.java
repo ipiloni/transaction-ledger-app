@@ -101,25 +101,48 @@ class RequestValidationTest {
     @ParameterizedTest
     @ValueSource(strings = {"jane@example.com", "first.last+tag@sub.example.co.uk"})
     void validEmails(String email) {
-        assertThat(invalidFields(new RegisterRequest(email, "correct-horse-battery"))).isEmpty();
+        assertThat(invalidFields(new RegisterRequest("Jane Doe", email, "correct-horse-battery"))).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"plain", "a@b", "@example.com", "jane@", "jane@@example.com", "jane doe@example.com",
             "jane@example..com"})
     void invalidEmails(String email) {
-        assertThat(invalidFields(new RegisterRequest(email, "correct-horse-battery"))).contains("email");
+        assertThat(invalidFields(new RegisterRequest("Jane Doe", email, "correct-horse-battery"))).contains("email");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Jo", "Jane Doe", "Ignacio Piloni", "María José O'Neil-Peña", "Zoë Ş. Ünal", "東京 太郎"})
+    void validFullNames(String fullName) {
+        assertThat(invalidFields(new RegisterRequest(fullName, "jane@example.com", "correct-horse-battery"))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "J", "-Jane", "Jane1", "Jane <script>", "Jane;DROP"})
+    void invalidFullNames(String fullName) {
+        assertThat(invalidFields(new RegisterRequest(fullName, "jane@example.com", "correct-horse-battery")))
+                .containsExactly("fullName");
+    }
+
+    @Test
+    void fullNameIsLimitedTo100CharactersAndTrimmed() {
+        assertThat(invalidFields(new RegisterRequest("a".repeat(100), "jane@example.com", "correct-horse-battery")))
+                .isEmpty();
+        assertThat(invalidFields(new RegisterRequest("a".repeat(101), "jane@example.com", "correct-horse-battery")))
+                .containsExactly("fullName");
+        assertThat(new RegisterRequest("  Jane Doe  ", "a@b.cc", "x").fullName()).isEqualTo("Jane Doe");
     }
 
     @Test
     void emailIsTrimmedAndLowerCased() {
-        assertThat(new RegisterRequest("  Jane@Example.COM ", "x").email()).isEqualTo("jane@example.com");
+        assertThat(new RegisterRequest("Jane Doe", "  Jane@Example.COM ", "x").email()).isEqualTo("jane@example.com");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"short", "eleven-char", "tab\tin-the-password"})
     void weakOrInvalidPasswords(String password) {
-        assertThat(invalidFields(new RegisterRequest("jane@example.com", password))).containsExactly("password");
+        assertThat(invalidFields(new RegisterRequest("Jane Doe", "jane@example.com", password))).containsExactly("password");
     }
 
     // ----------------------------------------------------------- Unicode normalization
@@ -153,9 +176,9 @@ class RequestValidationTest {
 
     @Test
     void passwordsAreNfkcNormalizedButNotTrimmed() {
-        RegisterRequest composed = new RegisterRequest("a@b.cc", " Contraseña-segura ");
-        RegisterRequest decomposed = new RegisterRequest("a@b.cc", " Contraseña-segura ");
-        RegisterRequest fullWidth = new RegisterRequest("a@b.cc", "ｐａｓｓｗｏｒｄ-123456");
+        RegisterRequest composed = new RegisterRequest("Jane Doe", "a@b.cc", " Contraseña-segura ");
+        RegisterRequest decomposed = new RegisterRequest("Jane Doe", "a@b.cc", " Contraseña-segura ");
+        RegisterRequest fullWidth = new RegisterRequest("Jane Doe", "a@b.cc", "ｐａｓｓｗｏｒｄ-123456");
 
         assertThat(decomposed.password()).isEqualTo(composed.password()).startsWith(" ").endsWith(" ");
         assertThat(fullWidth.password()).isEqualTo("password-123456");

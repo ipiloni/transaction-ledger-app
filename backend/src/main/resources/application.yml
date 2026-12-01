@@ -100,6 +100,14 @@ app:
       max-concurrent-calls: ${BULKHEAD_MAX_CONCURRENT_CALLS:10}
       max-wait: ${BULKHEAD_MAX_WAIT:500ms}
 
+ledger:
+  demo-data:
+    # Creates a demo account with some history on startup (skipped if the email already exists).
+    enabled: ${DEMO_DATA_ENABLED:true}
+    full-name: Ignacio Piloni
+    email: ignacio.piloni@hotmail.com
+    password: ${DEMO_USER_PASSWORD:Ledger-Demo-2026}
+
 logging:
   pattern:
     # %ex{short}: exceptions (including third-party ones) log as a one-frame summary, never full traces.

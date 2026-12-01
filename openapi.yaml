@@ -14,6 +14,9 @@ servers:
 - url: http://localhost
   description: Generated server url
 tags:
+- name: Recipients
+  description: Counterparties saved by the authenticated user to record transactions
+    faster
 - name: Users
   description: Authenticated user profile and password
 - name: Transactions
@@ -49,13 +52,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -64,6 +60,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -140,13 +143,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PageResponseTransactionResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -162,6 +158,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -231,9 +234,116 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/recipients:
+    get:
+      tags:
+      - Recipients
+      summary: List saved recipients
+      description: Sorted by name. At most 100 per user.
+      operationId: list_1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RecipientResponse"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - Recipients
+      summary: Save a recipient
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRecipientRequest"
+        required: true
+      responses:
+        "201":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipientResponse"
+        "409":
+          description: That IBAN is already saved (RECIPIENT_ALREADY_SAVED)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: 100 recipients already saved (RECIPIENT_LIMIT_REACHED)
           content:
             application/json:
               schema:
@@ -253,6 +363,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -294,13 +411,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -316,6 +426,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -331,13 +448,6 @@ paths:
       responses:
         "204":
           description: Session cookie cleared
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -353,6 +463,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -392,13 +509,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -414,6 +524,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -431,13 +548,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -453,6 +563,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -494,13 +611,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -516,6 +626,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -536,7 +653,7 @@ paths:
       description: "The currencies a transaction may use, with the decimal places\
         \ each one allows. Clients should use this list instead of hard-coding one,\
         \ so both sides always agree."
-      operationId: list_1
+      operationId: list_2
       responses:
         "200":
           description: OK
@@ -546,9 +663,61 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CurrencyResponse"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/recipients/{id}:
+    delete:
+      tags:
+      - Recipients
+      summary: Delete a saved recipient
+      description: Returns 404 both when the id does not exist and when it belongs
+        to another user.
+      operationId: delete
+      parameters:
+      - name: id
+        in: path
+        description: Recipient id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found or not owned by the caller (RECIPIENT_NOT_FOUND)
           content:
             application/json:
               schema:
@@ -568,6 +737,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -588,13 +764,6 @@ paths:
       responses:
         "200":
           description: OK
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -610,6 +779,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -621,13 +797,6 @@ paths:
       responses:
         "200":
           description: OK
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -643,6 +812,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -654,13 +830,6 @@ paths:
       responses:
         "200":
           description: OK
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -676,6 +845,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -687,13 +863,6 @@ paths:
       responses:
         "200":
           description: OK
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -709,6 +878,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -720,13 +896,6 @@ paths:
       responses:
         "200":
           description: OK
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -742,6 +911,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -753,13 +929,6 @@ paths:
       responses:
         "200":
           description: OK
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -775,6 +944,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -786,13 +962,6 @@ paths:
       responses:
         "200":
           description: OK
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
           content:
@@ -808,6 +977,13 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
           content:
             application/json:
               schema:
@@ -910,6 +1086,13 @@ components:
         counterpartyIban:
           type: string
           example: DE89370400440532013000
+        counterpartyName:
+          type:
+          - string
+          - "null"
+          description: The saved recipient's name when the counterparty IBAN is one
+            of the user's recipients
+          example: Northside Lettings
         createdAt:
           type: string
           format: date-time
@@ -917,15 +1100,67 @@ components:
       required:
       - amount
       - counterpartyIban
+      - counterpartyName
       - createdAt
       - currency
       - description
       - direction
       - id
+    CreateRecipientRequest:
+      type: object
+      description: Counterparty to save as a recipient
+      properties:
+        name:
+          type: string
+          description: Display name; Unicode NFC-normalized and trimmed
+          example: Northside Lettings
+          maxLength: 100
+          minLength: 0
+          pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
+        iban:
+          type: string
+          description: Spaces removed and upper-cased; validated like any counterparty
+            IBAN
+          example: GB82WEST12345698765432
+          maxLength: 34
+          minLength: 15
+      required:
+      - iban
+      - name
+    RecipientResponse:
+      type: object
+      description: Saved payee
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 5b0e7c2a-4d1f-4a8e-9f3c-1a2b3c4d5e6f
+        name:
+          type: string
+          example: Northside Lettings
+        iban:
+          type: string
+          example: GB82WEST12345698765432
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-12-01T09:00:00Z
+      required:
+      - createdAt
+      - iban
+      - id
+      - name
     RegisterRequest:
       type: object
-      description: New account credentials
+      description: "New account: holder name and credentials"
       properties:
+        fullName:
+          type: string
+          description: Account holder's name; Unicode NFC-normalized and trimmed
+          example: Jane Doe
+          maxLength: 100
+          minLength: 2
+          pattern: "^[\\p{L}][\\p{L}\\p{M}\\p{Zs}'.-]*$"
         email:
           type: string
           description: Trimmed and lower-cased; must be unique
@@ -945,6 +1180,7 @@ components:
           writeOnly: true
       required:
       - email
+      - fullName
       - password
     UserResponse:
       type: object
@@ -954,6 +1190,9 @@ components:
           type: string
           format: uuid
           example: 8d2f6c1a-1b3e-4f5a-9c7d-0e1f2a3b4c5d
+        fullName:
+          type: string
+          example: Jane Doe
         email:
           type: string
           example: jane.doe@example.com
@@ -964,6 +1203,7 @@ components:
       required:
       - createdAt
       - email
+      - fullName
       - id
     LoginRequest:
       type: object
@@ -1064,8 +1304,9 @@ components:
           description: "Stable machine-readable error code. One of: VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE,\
             \ UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED,\
-            \ TRANSACTION_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED,\
-            \ PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED,\
+            \ TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED,\
+            \ EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE,\
+            \ UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED,\
             \ TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR"
           example: VALIDATION_FAILED
         statusCode:

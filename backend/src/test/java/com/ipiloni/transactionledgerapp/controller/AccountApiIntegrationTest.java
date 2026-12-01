@@ -22,7 +22,7 @@ class AccountApiIntegrationTest extends AbstractIntegrationTest {
 
     private ResultActions register(String email, String password) throws Exception {
         return mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content(credentials(email, password)));
+                .content(registration(email, password)));
     }
 
     private ResultActions login(String email, String password) throws Exception {

@@ -61,7 +61,7 @@ class AuthServiceTest {
         when(passwordEncoder.encode(PASSWORD)).thenReturn("$2a$10$hash");
         when(userRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        UserResponse response = authService.register(new RegisterRequest(" Jane@Example.com ", PASSWORD));
+        UserResponse response = authService.register(new RegisterRequest("Jane Doe", " Jane@Example.com ", PASSWORD));
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(saved.capture());
@@ -75,7 +75,7 @@ class AuthServiceTest {
     void registerRejectsAnExistingEmail() {
         when(userRepository.existsByEmail("jane@example.com")).thenReturn(true);
 
-        assertCode(catchThrowable(() -> authService.register(new RegisterRequest("jane@example.com", PASSWORD))),
+        assertCode(catchThrowable(() -> authService.register(new RegisterRequest("Jane Doe", "jane@example.com", PASSWORD))),
                 ErrorCode.EMAIL_ALREADY_REGISTERED);
         verify(userRepository, never()).saveAndFlush(any());
     }
@@ -86,13 +86,13 @@ class AuthServiceTest {
         when(passwordEncoder.encode(PASSWORD)).thenReturn("hash");
         when(userRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
 
-        assertCode(catchThrowable(() -> authService.register(new RegisterRequest("jane@example.com", PASSWORD))),
+        assertCode(catchThrowable(() -> authService.register(new RegisterRequest("Jane Doe", "jane@example.com", PASSWORD))),
                 ErrorCode.EMAIL_ALREADY_REGISTERED);
     }
 
     @Test
     void registerRejectsPasswordsOverTheBcryptByteLimit() {
-        assertCode(catchThrowable(() -> authService.register(new RegisterRequest("jane@example.com", "€".repeat(25)))),
+        assertCode(catchThrowable(() -> authService.register(new RegisterRequest("Jane Doe", "jane@example.com", "€".repeat(25)))),
                 ErrorCode.VALIDATION_FAILED);
         verifyNoInteractions(passwordEncoder, userRepository);
     }
@@ -149,7 +149,7 @@ class AuthServiceTest {
     @Test
     void userServiceReturnsTheProfileOrUnauthorized() {
         UserService userService = new UserService(userRepository, passwordEncoder);
-        User user = new User("jane@example.com", "hash");
+        User user = new User("jane@example.com", "hash", "Jane Doe");
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
         UUID ghost = UUID.randomUUID();
         when(userRepository.findById(ghost)).thenReturn(Optional.empty());
@@ -164,7 +164,7 @@ class AuthServiceTest {
 
     @Test
     void requestRecordsNeverPrintPasswords() {
-        assertThat(new RegisterRequest("a@b.cc", PASSWORD).toString()).doesNotContain(PASSWORD).contains("***");
+        assertThat(new RegisterRequest("Jane Doe", "a@b.cc", PASSWORD).toString()).doesNotContain(PASSWORD).contains("***");
         assertThat(new LoginRequest("a@b.cc", PASSWORD).toString()).doesNotContain(PASSWORD).contains("***");
         assertThatThrownBy(() -> {
             throw new ApiException(ErrorCode.UNAUTHORIZED);

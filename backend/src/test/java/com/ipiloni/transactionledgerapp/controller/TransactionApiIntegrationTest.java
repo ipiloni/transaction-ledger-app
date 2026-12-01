@@ -56,7 +56,8 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.userId").doesNotExist())
                 .andExpect(jsonPath("$.user").doesNotExist())
                 .andExpect(jsonPath("$.idempotencyKey").doesNotExist())
-                .andExpect(jsonPath("$.length()").value(7))
+                .andExpect(jsonPath("$.counterpartyName").isEmpty())
+                .andExpect(jsonPath("$.length()").value(8))
                 .andReturn().getResponse().getContentAsString();
         assertThat(raw).contains("\"amount\":1250.50,");
         JsonNode created = jsonMapper.readTree(raw);

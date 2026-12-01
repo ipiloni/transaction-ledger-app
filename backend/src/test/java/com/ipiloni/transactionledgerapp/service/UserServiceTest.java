@@ -40,7 +40,7 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         userService = new UserService(userRepository, passwordEncoder);
-        user = new User("jane.doe@example.com", "old-hash");
+        user = new User("jane.doe@example.com", "old-hash", "Jane Doe");
     }
 
     private static void assertCode(Throwable throwable, ErrorCode code) {

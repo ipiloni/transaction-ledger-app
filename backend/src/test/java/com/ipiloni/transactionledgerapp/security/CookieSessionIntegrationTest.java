@@ -30,7 +30,7 @@ class CookieSessionIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void logInLikeABrowser() throws Exception {
         mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content(credentials(EMAIL, PASSWORD))).andExpect(status().isCreated());
+                .content(registration(EMAIL, PASSWORD))).andExpect(status().isCreated());
         MockHttpServletResponse login = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON).content(credentials(EMAIL, PASSWORD)))
                 .andExpect(status().isOk()).andReturn().getResponse();
