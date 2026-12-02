@@ -71,14 +71,14 @@ npm run dev        # http://localhost:5173
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite (458 tests) measures about 98.8% line and 94.9% branch coverage. It ran 3 times in a row with no failures.
+- `check` fails below **90% line / 85% branch** coverage. The current suite (487 tests) measures about 98.8% line and 95.5% branch coverage. It ran 3 times in a row with no failures.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
 |---|---|
 | Unit (JUnit 5 + Mockito) | services, ownership assignment, idempotency branches, precision policy, JWT issue/validation, validators, error mapping, circuit breaker, rate limiter, request filters |
 | Database | schema, every constraint (PK, FK, unique, check), index definitions, the composite index used by the history query plan (`EXPLAIN`), numeric round-trips, rollback |
-| API (MockMvc) | every edge case for amount, currency, IBAN, description, direction, pagination, dates and auth; the direction filter; the summary (per-currency sums, owner only, date range); status codes and the uniform error body |
+| API (MockMvc) | every edge case for amount, currency, IBAN, description, direction, pagination, dates and auth; the direction filter; the summary (per-currency sums, owner only, date range); the CSV export (every page, filters and order, owner only, formula-like text, the 10,000-row limit, JSON errors even when only CSV is accepted, cookie session); status codes and the uniform error body |
 | Rate limiting (own context, tiny budgets) | per-IP login limit even with the right password, forged tokens cut per IP before verification, one token over many IPs cut per user, other clients unaffected |
 | CORS and headers | allowed vs unknown origin (preflight and actual request), disallowed methods and headers, exposed headers, security headers on success and on every kind of error, HSTS only over HTTPS, Swagger UI unaffected by the API CSP |
 | Security | BOLA in both directions, smuggled owner fields and query parameters, foreign ids, a token matrix (missing, expired, wrong key, tampered, `alg: none`, wrong issuer, non-UUID subject), no sessions, interleaved users |
@@ -101,8 +101,8 @@ npx playwright install chromium   # or PW_CHANNEL=chrome to use an installed Chr
 npm run test:e2e
 ```
 
-- Vitest (144 tests, about 95% line and 91% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table (the ascending / descending / normal sort cycle), every step of the new-transaction form (inline errors, server errors sent back to the right step, one idempotency key per payload), the amount field key by key (grouping, decimals, Backspace, paste, every limit and its message), recipients, the calendar (months, limits, keyboard), the received / sent filter, the money-in-and-out card (exact net, period switch), the password toggle, the input filters, the unavailable screen and its recovery, the shell that stays mounted with its sliding tab indicator, and every screen flow.
-- Playwright (10 runs: 5 journeys × desktop and phone): register with a common password refused inline; record payments and income in EUR and JPY that appear without a reload; save a recipient on the way and reuse it; sort (ascending, descending, normal), filter by direction and by date in the calendar, and page; a third decimal refused with its message; change the password, sign out and hit a guarded route; the demo account with its six months of history and the money-in-and-out card; no screen scrolls sideways and phones get the bottom bar. It passed 3 times in a row.
+- Vitest (149 tests, about 95% line and 91% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table (the ascending / descending / normal sort cycle), every step of the new-transaction form (inline errors, server errors sent back to the right step, one idempotency key per payload), the amount field key by key (grouping, decimals, Backspace, paste, every limit and its message), recipients, the calendar (months, limits, keyboard), the received / sent filter, the money-in-and-out card (exact net, period switch), the password toggle, the input filters, the unavailable screen and its recovery, the CSV export (the request follows the filters, the file name, success and refusal messages, the download itself), the shell that stays mounted with its sliding tab indicator, and every screen flow.
+- Playwright (12 runs: 6 journeys × desktop and phone): register with a common password refused inline; record payments and income in EUR and JPY that appear without a reload; save a recipient on the way and reuse it; sort (ascending, descending, normal), filter by direction and by date in the calendar, and page; a third decimal refused with its message; change the password, sign out and hit a guarded route; the demo account with its six months of history and the money-in-and-out card; export to CSV, read the downloaded file (BOM, header, a formula kept as text, quoting) and export again with a filter; no screen scrolls sideways and phones get the bottom bar. It passed 3 times in a row.
 
 ## API
 
@@ -118,6 +118,7 @@ All endpoints except register, login and logout require authentication: `Authori
 | `GET` | `/api/v1/currencies` | Supported currencies and their decimal places |
 | `POST` | `/api/v1/transactions` | Record a transaction (201; 200 on idempotent replay) |
 | `GET` | `/api/v1/transactions` | Paginated history with an optional date range and direction |
+| `GET` | `/api/v1/transactions/export` | The filtered history (all pages) as a CSV file, at most 10,000 rows |
 | `GET` | `/api/v1/transactions/summary` | Received and sent totals per currency, in an optional date range |
 | `GET` | `/api/v1/transactions/{id}` | One transaction (404 if missing **or** not yours) |
 | `GET` | `/api/v1/recipients` | Saved recipients, sorted by name |
@@ -159,6 +160,21 @@ curl -s "$API/api/v1/transactions?page=0&size=20&from=2026-01-01T00:00:00Z&to=20
 | `from`, `to` | none | ISO-8601 instants. Offsets (`+02:00`) are converted to UTC. **Both bounds are inclusive.** Each bound is optional. `from > to` returns `400 INVALID_DATE_RANGE`. |
 | `direction` | none | `CREDIT` (received) or `DEBIT` (sent) only; both when omitted. |
 | `sort` | `createdAt,desc` | One of `createdAt,desc`, `createdAt,asc`, `amount,desc`, `amount,asc`. The transaction id is always appended as a tiebreaker, so pages are stable. |
+
+### CSV export
+
+`GET /transactions/export` takes the history's `from`, `to`, `direction` and `sort` and returns **every** matching transaction, not one page, as `text/csv` (`Content-Disposition: attachment`):
+
+```
+date,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id
+2026-12-01T09:00:00Z,DEBIT,1250.50,-1250.50,EUR,"Rent, December",GB82WEST12345698765432,Northside Lettings,3f1c…
+```
+
+- **Format:** RFC 4180 (comma, CRLF, quotes doubled), UTF-8 with a byte order mark so Excel keeps accents. Amounts keep the currency's decimals with a dot and are written from the `BigDecimal`, never a double; `signed_amount` makes a column you can simply sum. Dates are UTC instants, like the API.
+- **Formula injection (CWE-1236):** a description is free text, and a spreadsheet runs a cell starting with `=`, `+`, `-`, `@`, tab or CR. Those cells get a leading apostrophe (OWASP's advice), so `=HYPERLINK(…)` shows as text. Numbers the server writes itself are never touched.
+- **Complete or refused:** all batches are read in one `REPEATABLE READ` transaction, so a transaction recorded meanwhile cannot shift rows between batches. More than 10,000 matches return `422 EXPORT_TOO_LARGE` (narrow the dates) before anything is sent, and the file is built before the response starts, so a failure is a JSON error, never a cut-off file.
+- **Security:** the same owner filter as the history (another user's rows can never appear), the same validation of every parameter, the session cookie or a Bearer token, `no-store` and `nosniff`. It is a read, so no CSRF token is needed, and `SameSite=Strict` keeps the cookie off cross-site requests. The per-user rate limit and the bulkhead cap how many exports run at once.
+- **In the app:** *Export CSV* sits at the end of the Activity filter bar, so it acts on what the filters show: same dates, direction and order. The file is named after them (`ledger-transactions-2026-06-01-to-2026-11-30-received.csv`). It is disabled when nothing matches, and a refusal comes back as a toast with the server's message.
 
 `GET /transactions/summary` takes the same optional `from` / `to` and returns, per currency, the received and sent sums and counts (`{"currencies":[{"currency":"EUR","received":2850.00,"sent":1230.34,"receivedCount":1,"sentCount":7}]}`). The database adds them up in one `GROUP BY` over the history index; currencies are never added together.
 
@@ -203,6 +219,7 @@ Clients should branch on `code`. Messages are fixed or built from our own constr
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Body is not `application/json` |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | |
 | `RECIPIENT_LIMIT_REACHED` | 422 | 100 recipients already saved |
+| `EXPORT_TOO_LARGE` | 422 | A CSV export would hold more than 10,000 rows |
 | `TOO_MANY_REQUESTS` | 429 | Rate limit hit (`Retry-After` set) |
 | `INTERNAL_ERROR` | 500 | Unexpected failure |
 | `SERVICE_OVERLOADED` | 503 | Load shed: too many requests in flight (`Retry-After: 5`) |
@@ -439,7 +456,7 @@ The `test` profile (`application-test.yml`) uses a test-only secret, and its dat
 
 ## Next steps
 
-- Keyset pagination (`cursor` parameter), CSV export.
+- Keyset pagination (`cursor` parameter). A streamed CSV export (a database cursor written straight to the response) if exports past 10,000 rows are needed.
 - Refresh tokens and a token denylist. Today, logout clears the cookie and a password change does not end other sessions: access tokens are short-lived but cannot be revoked before they expire.
 - Edge protection (CDN/WAF, gateway rate and connection limits) and distributed rate limiting (gateway or Redis) when running more than one instance.
 - Metrics for rejections and resilience state (Micrometer + Prometheus). Flood-prone rejections log at DEBUG, so metrics should be the way to watch attack volume.

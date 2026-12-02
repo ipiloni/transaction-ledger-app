@@ -53,6 +53,10 @@ function clear() {
       <BaseButton v-if="active" variant="ghost" @click="clear">Clear dates</BaseButton>
       <p id="date-range-error" class="w-full text-xs text-negative empty:hidden" role="alert">{{ error ?? '' }}</p>
     </form>
-    <SegmentedControl v-model="direction" label="Show" :options="DIRECTIONS" />
+    <!-- Actions on the list as filtered (the export) sit at the end of the same toolbar. -->
+    <div class="flex flex-wrap items-end gap-3">
+      <SegmentedControl v-model="direction" label="Show" :options="DIRECTIONS" />
+      <slot />
+    </div>
   </div>
 </template>

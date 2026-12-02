@@ -13,6 +13,7 @@ import type { Page, Recipient, Transaction, User } from '@/api/types'
 import { resetCurrencies } from '@/composables/useCurrencies'
 import { resetRecipients } from '@/composables/useRecipients'
 import { createAppRouter } from '@/router'
+import * as download from '@/utils/download'
 
 const jane: User = {
   id: 'u1',
@@ -304,6 +305,36 @@ describe('activity', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.type).toBeUndefined()
     expect(list.mock.lastCall![0].direction).toBeUndefined()
+  })
+
+  it('exports exactly what the filters select, names the file after them and says how it went', async () => {
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([salary], 7))
+    const exportCall = vi
+      .spyOn(transactionsApi, 'export')
+      .mockResolvedValueOnce(new Blob(['date'], { type: 'text/csv' }))
+      .mockRejectedValueOnce(new ApiError('EXPORT_TOO_LARGE', 422, 'Too many transactions to export at once'))
+    const save = vi.spyOn(download, 'saveFile').mockImplementation(() => {})
+    await openApp('/activity?from=2026-06-01&to=2026-11-30&type=received&sort=amount,asc')
+
+    await click('Export CSV')
+    const query = exportCall.mock.calls[0]![0]
+    expect(query).toMatchObject({ direction: 'CREDIT', sort: 'amount,asc' })
+    expect(new Date(query.from!).getTime()).toBe(new Date(2026, 5, 1).getTime())
+    expect(new Date(query.to!).getTime()).toBe(new Date(2026, 10, 30, 23, 59, 59, 999).getTime())
+    expect(query).not.toHaveProperty('page')
+    expect(save).toHaveBeenCalledWith(expect.any(Blob), 'ledger-transactions-2026-06-01-to-2026-11-30-received.csv')
+    expect(bodyText()).toContain('Exported 7 transactions to ledger-transactions-2026-06-01-to-2026-11-30-received.csv')
+
+    await click('Export CSV')
+    expect(bodyText()).toContain('Too many transactions to export at once')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no export when nothing matches', async () => {
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([]))
+    await openApp('/activity?type=sent')
+    expect(button('Export CSV').disabled).toBe(true)
+    expect(button('Export CSV').title).toBe('Nothing to export')
   })
 
   it('keeps the frame and offers a retry when loading fails', async () => {

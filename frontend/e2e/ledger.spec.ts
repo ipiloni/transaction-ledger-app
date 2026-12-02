@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 /**
@@ -224,4 +225,34 @@ test('no screen scrolls sideways, and phones get the bottom bar', async ({ page 
   const bottomBar = page.getByRole('navigation', { name: 'Main' }).filter({ has: page.getByRole('button', { name: 'New transaction' }) })
   if (isPhone(page)) await expect(bottomBar).toBeVisible()
   else await expect(bottomBar).toBeHidden()
+})
+
+test('exports what the filters select as a CSV that spreadsheets read safely', async ({ page }) => {
+  await register(page, uniqueEmail('export'))
+  await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible()
+  await record(page, { iban: 'DE89370400440532013000', amount: '3480.00', description: 'Salary, March', received: true })
+  await record(page, { iban: 'GB82 WEST 1234 5698 7654 32', amount: '1250', description: '=SUM(1,2)' })
+  await page.goto('/activity')
+  await expect(page.getByText('2 transactions in total')).toBeVisible()
+
+  async function exportCsv() {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export CSV/ }).click()])
+    const text = readFileSync(await download.path(), 'utf8')
+    return { name: download.suggestedFilename(), lines: text.split('\r\n') }
+  }
+
+  const all = await exportCsv()
+  expect(all.name).toMatch(/^ledger-transactions-all-as-of-\d{4}-\d{2}-\d{2}\.csv$/)
+  expect(all.lines[0]).toBe('\uFEFFdate,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id')
+  expect(all.lines).toHaveLength(4) // header, two rows, and the final CRLF
+  expect(all.lines[1]).toContain(",DEBIT,1250.00,-1250.00,EUR,\"'=SUM(1,2)\",GB82WEST12345698765432,,") // a formula stays text
+  expect(all.lines[2]).toContain(',CREDIT,3480.00,3480.00,EUR,"Salary, March",DE89370400440532013000,,')
+  await expect(page.getByText(/^Exported 2 transactions to ledger-transactions-all-as-of-/)).toBeVisible()
+
+  await page.locator('fieldset label', { hasText: /^Received$/ }).click()
+  await expect(page.getByText('1 received transaction in total')).toBeVisible()
+  const received = await exportCsv()
+  expect(received.name).toMatch(/-received\.csv$/)
+  expect(received.lines.slice(1, -1)).toHaveLength(1)
+  expect(received.lines[1]).toContain(',CREDIT,')
 })

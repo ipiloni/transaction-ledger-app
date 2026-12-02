@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -49,6 +50,7 @@ public interface TransactionApi {
     String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     String IDEMPOTENT_REPLAYED_HEADER = "Idempotent-Replayed";
     int MAX_PAGE_SIZE = 100;
+    String CSV = "text/csv";
 
     @Operation(summary = "Record a transaction",
             description = """
@@ -106,9 +108,40 @@ public interface TransactionApi {
                     defaultValue = TransactionSort.DEFAULT))
             @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort);
 
+    @Operation(summary = "Export the history as CSV",
+            description = """
+                    Every transaction matching the same filters as the history (`from`, `to`, `direction`, \
+                    `sort`), all pages at once, as a CSV file: UTF-8 with a byte order mark, comma separated, \
+                    CRLF line ends and a header row \
+                    (`date,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id`). \
+                    Amounts keep the currency's decimals with a dot; dates are UTC instants. Free-text cells \
+                    that a spreadsheet would run as a formula start with an apostrophe.
+
+                    At most 10,000 rows: a larger result returns `422 EXPORT_TOO_LARGE` and no file, never a \
+                    truncated one. Errors are JSON, as everywhere else.""")
+    @ApiResponse(responseCode = "200", description = "The CSV file",
+            headers = @Header(name = "Content-Disposition", description = "attachment; filename=\"ledger-transactions.csv\""),
+            content = @Content(mediaType = TransactionApi.CSV, schema = @Schema(type = "string")))
+    @ApiResponse(responseCode = "422", description = "More than 10,000 transactions match (EXPORT_TOO_LARGE)")
+    @GetMapping(path = "/export", produces = CSV)
+    ResponseEntity<byte[]> export(
+            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "Inclusive lower bound (ISO-8601 instant)", example = "2026-01-01T00:00:00Z")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @Parameter(description = "Inclusive upper bound (ISO-8601 instant)", example = "2026-12-31T23:59:59Z")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @Parameter(description = "Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted")
+            @RequestParam(required = false) TransactionDirection direction,
+            @Parameter(description = "Sort field and direction", schema = @Schema(type = "string",
+                    allowableValues = {"createdAt,desc", "createdAt,asc", "amount,desc", "amount,asc"},
+                    defaultValue = TransactionSort.DEFAULT))
+            @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort);
+
     @Operation(summary = "Totals received and sent",
             description = """
-                    Sums the authenticated user's CREDIT (received) and DEBIT (sent) amounts per currency,                     in the same optional, inclusive date range as the history. Amounts in different                     currencies are never added together. Currencies come largest volume first.""")
+                    Sums the authenticated user's CREDIT (received) and DEBIT (sent) amounts per currency, \
+                    in the same optional, inclusive date range as the history. Amounts in different \
+                    currencies are never added together. Currencies come largest volume first.""")
     @ApiResponse(responseCode = "200", description = "Totals per currency (empty when nothing moved)")
     @GetMapping("/summary")
     TransactionSummaryResponse summary(

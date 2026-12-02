@@ -179,9 +179,31 @@ export interface paths {
         };
         /**
          * Totals received and sent
-         * @description Sums the authenticated user's CREDIT (received) and DEBIT (sent) amounts per currency,                     in the same optional, inclusive date range as the history. Amounts in different                     currencies are never added together. Currencies come largest volume first.
+         * @description Sums the authenticated user's CREDIT (received) and DEBIT (sent) amounts per currency, in the same optional, inclusive date range as the history. Amounts in different currencies are never added together. Currencies come largest volume first.
          */
         get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the history as CSV
+         * @description Every transaction matching the same filters as the history (`from`, `to`, `direction`, `sort`), all pages at once, as a CSV file: UTF-8 with a byte order mark, comma separated, CRLF line ends and a header row (`date,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id`). Amounts keep the currency's decimals with a dot; dates are UTC instants. Free-text cells that a spreadsheet would run as a formula start with an apostrophe.
+         *
+         *     At most 10,000 rows: a larger result returns `422 EXPORT_TOO_LARGE` and no file, never a truncated one. Errors are JSON, as everywhere else.
+         */
+        get: operations["export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -496,7 +518,7 @@ export interface components {
         /** @description Uniform error body returned by every failing request */
         ErrorResponse: {
             /**
-             * @description Stable machine-readable error code. One of: VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE, UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED, TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR
+             * @description Stable machine-readable error code. One of: VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE, UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED, TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED, EXPORT_TOO_LARGE, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR
              * @example VALIDATION_FAILED
              */
             code: string;
@@ -1312,6 +1334,97 @@ export interface operations {
             };
             /** @description Missing, invalid or expired token (UNAUTHORIZED) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Inclusive lower bound (ISO-8601 instant)
+                 * @example 2026-01-01T00:00:00Z
+                 */
+                from?: string;
+                /**
+                 * @description Inclusive upper bound (ISO-8601 instant)
+                 * @example 2026-12-31T23:59:59Z
+                 */
+                to?: string;
+                /** @description Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted */
+                direction?: "DEBIT" | "CREDIT";
+                /** @description Sort field and direction */
+                sort?: "createdAt,desc" | "createdAt,asc" | "amount,desc" | "amount,asc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file */
+            200: {
+                headers: {
+                    /** @description attachment; filename="ledger-transactions.csv" */
+                    "Content-Disposition"?: unknown;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description More than 10,000 transactions match (EXPORT_TOO_LARGE) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

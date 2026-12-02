@@ -1,4 +1,4 @@
-import { jsonWithExactAmount, request } from './client'
+import { jsonWithExactAmount, request, requestFile } from './client'
 import type { Currency, NewTransaction, Page, Recipient, Transaction, TransactionQuery, TransactionSummary, User } from './types'
 
 /** Every backend call the frontend makes, one function each. Components never call fetch directly. */
@@ -25,6 +25,10 @@ export const usersApi = {
 export const transactionsApi = {
   list: (query: TransactionQuery) =>
     request<Page<Transaction>>('GET', '/transactions', { query: { ...query } }),
+
+  /** Every transaction matching the filters (all pages) as a CSV file; at most 10,000 rows. */
+  export: (query: Omit<TransactionQuery, 'page' | 'size'>) =>
+    requestFile('/transactions/export', 'text/csv', { ...query }),
 
   /** Received and sent per currency in an optional, inclusive range of ISO-8601 instants. */
   summary: (range: { from?: string; to?: string } = {}) =>

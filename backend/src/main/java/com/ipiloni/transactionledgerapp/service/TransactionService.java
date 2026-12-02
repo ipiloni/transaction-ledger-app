@@ -20,6 +20,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,11 +30,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Currency;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -123,6 +126,42 @@ public class TransactionService {
                 : transactionRepository.findByUserIdAndDirectionAndCreatedAtBetween(ownerId, direction, lower, upper,
                         pageRequest);
         return PageResponse.from(found.map(TransactionResponse::from));
+    }
+
+    /** The most rows one export may hold; beyond it the request is refused, never cut short. */
+    public static final int MAX_EXPORT_ROWS = 10_000;
+    private static final int EXPORT_BATCH = 1_000;
+
+    /**
+     * Every transaction matching the history filters, in the requested order, for a file export.
+     *
+     * <p>One REPEATABLE READ transaction reads all the batches from the same snapshot, so a transaction
+     * recorded while the export runs can neither appear twice nor push another row out of a page. The
+     * size is checked on the first batch, before anything is returned: an export is either complete or
+     * refused ({@code EXPORT_TOO_LARGE}), never silently truncated.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<TransactionResponse> export(UUID ownerId, Instant from, Instant to, TransactionDirection direction,
+                                            TransactionSort sort) {
+        requireValidRange(from, to);
+        Instant lower = from == null ? MIN_CREATED_AT : from;
+        Instant upper = to == null ? MAX_CREATED_AT : to;
+        List<TransactionResponse> rows = new ArrayList<>();
+        Page<Transaction> batch;
+        int page = 0;
+        do {
+            PageRequest pageRequest = PageRequest.of(page++, EXPORT_BATCH, sort.toSort());
+            batch = direction == null
+                    ? transactionRepository.findByUserIdAndCreatedAtBetween(ownerId, lower, upper, pageRequest)
+                    : transactionRepository.findByUserIdAndDirectionAndCreatedAtBetween(ownerId, direction, lower,
+                            upper, pageRequest);
+            if (batch.getTotalElements() > MAX_EXPORT_ROWS) {
+                throw new ApiException(ErrorCode.EXPORT_TOO_LARGE, "Too many transactions to export at once (at most "
+                        + String.format(Locale.ROOT, "%,d", MAX_EXPORT_ROWS) + "); narrow the dates or the direction");
+            }
+            batch.forEach(transaction -> rows.add(TransactionResponse.from(transaction)));
+        } while (batch.hasNext());
+        return rows;
     }
 
     /** Money received and sent per currency in the range (bounds inclusive and optional, as in {@link #list}). */
