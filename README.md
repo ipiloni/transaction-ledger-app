@@ -237,7 +237,7 @@ browser ──► nginx (frontend container, :3000)
               └── /api/*  ──► Spring Boot backend (:8080) ──► PostgreSQL 17
 ```
 
-nginx puts the app and the API on one origin, so the session cookie is first-party and no CORS is involved. It overwrites `X-Forwarded-For` with the real peer address and the backend trusts it only from private-network proxies (`SERVER_FORWARD_HEADERS_STRATEGY=native`), so per-IP rate limits still apply per client and a client cannot spoof its IP. This was checked with separate client containers.
+nginx puts the app and the API on one origin, so the session cookie is first-party and no CORS is involved. It overwrites `X-Forwarded-For` with the real peer address and the backend trusts it only from private-network proxies (`SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`), so per-IP rate limits still apply per client and a client cannot spoof its IP. This was checked with separate client containers.
 
 ```
 backend/src/main/java/com/ipiloni/transactionledgerapp
@@ -314,7 +314,7 @@ frontend/src
   - Security headers on API responses:
     - `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
     - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (API paths only, so Swagger UI still works);
-    - `Strict-Transport-Security` over HTTPS. Behind a TLS-terminating proxy, enable `server.forward-headers-strategy` so requests are seen as secure.
+    - `Strict-Transport-Security` over HTTPS. Behind a TLS-terminating proxy, enable `server.request.header.forwarded.strategy` so requests are seen as secure.
   - Errors written before Spring Security runs (rate limits, oversized bodies, load shedding) set `nosniff` and `no-store` themselves.
   - Swagger, the API spec and `/actuator/health` are the only public endpoints besides auth.
 - **Logging:**
@@ -453,10 +453,9 @@ The fixes were the in-flight limit, the bulkhead, the memory caps and lowering t
 | `MAX_IN_FLIGHT_REQUESTS` | `64` | API requests processed at once before load shedding |
 | `BULKHEAD_MAX_CONCURRENT_CALLS` / `BULKHEAD_MAX_WAIT` | `10` / `500ms` | Concurrent service calls and how long an extra one may wait |
 | `CB_FAILURE_RATE_THRESHOLD`, `CB_SLIDING_WINDOW_SIZE`, `CB_MINIMUM_NUMBER_OF_CALLS`, `CB_WAIT_IN_OPEN_STATE`, `CB_PERMITTED_CALLS_IN_HALF_OPEN` | `50`, `20`, `10`, `30s`, `3` | Circuit breaker |
-| `SERVER_MAX_CONNECTIONS` | `8192` | Open HTTP connections |
 | `SERVER_PORT` | `8080` | HTTP port |
 | `DEMO_DATA_ENABLED` / `DEMO_USER_PASSWORD` | `true` / `Ledger-Demo-2026` | Create the demo account on startup, and its password |
-| `SERVER_FORWARD_HEADERS_STRATEGY` | `none` | `native` behind a trusted proxy (set in compose): client IP and scheme come from `X-Forwarded-*` sent by private-network proxies only |
+| `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` | `none` | `web-server` behind a trusted proxy (set in compose): client IP and scheme come from `X-Forwarded-*` sent by private-network proxies only |
 
 Docker Compose reads an optional `.env` (see `.env.example`; every variable has a default): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `FRONTEND_PORT` (default `3000`), `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above. The frontend container is non-root nginx with a read-only filesystem, 64 MB of memory and half a CPU.
 

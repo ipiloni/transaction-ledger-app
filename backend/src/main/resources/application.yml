@@ -1,6 +1,4 @@
 spring:
-  application:
-    name: transaction-ledger-app
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/ledger}
     username: ${DB_USERNAME:ledger}
@@ -31,48 +29,19 @@ spring:
       enabled: true
 
 server:
-  port: ${SERVER_PORT:8080}
-  max-http-request-header-size: 8KB
-  shutdown: graceful
-  # "native" behind the bundled nginx (set in docker-compose): Tomcat's RemoteIpValve then takes the client
-  # IP and scheme from X-Forwarded-* sent by trusted private-network proxies only. Without it, every user
-  # would share the proxy's IP and the per-IP rate limits would become one global limit.
-  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
+  # X-Forwarded-* headers are ignored by default; docker-compose turns them on behind its nginx with
+  # SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server (server.request.header.forwarded.strategy).
   tomcat:
-    # Open connections are cheap with NIO (idle ones hold no thread); the work actually performed is
-    # bounded by app.resilience.max-in-flight-requests. A low cap here would let a flood of idle
-    # keep-alive connections lock legitimate clients out, so keep the NIO default and recycle idle
-    # connections quickly.
-    max-connections: ${SERVER_MAX_CONNECTIONS:8192}
+    # Connections keep Tomcat's NIO default (8192): idle ones hold no thread, and the work actually
+    # performed is bounded by app.resilience.max-in-flight-requests. Idle connections are recycled quickly.
     accept-count: 200
     connection-timeout: 5s
     keep-alive-timeout: 5s
     max-keep-alive-requests: 1000
-  error:
-    include-stacktrace: never
-    include-message: never
-    include-binding-errors: never
-    include-exception: false
-    whitelabel:
-      enabled: false
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health
-  endpoint:
-    health:
-      show-details: never
-      probes:
-        enabled: true
 
 springdoc:
   api-docs:
-    path: /v3/api-docs
     version: openapi_3_0
-  swagger-ui:
-    path: /swagger-ui.html
 
 app:
   jwt:
@@ -114,6 +83,3 @@ logging:
   pattern:
     # %ex{short}: exceptions (including third-party ones) log as a one-frame summary, never full traces.
     console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [%X{traceId:-}] %logger{36} - %m%n%ex{short}"
-  level:
-    root: INFO
-    com.ipiloni.transactionledgerapp: INFO

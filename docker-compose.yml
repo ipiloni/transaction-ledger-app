@@ -48,7 +48,7 @@ services:
       MAX_IN_FLIGHT_REQUESTS: ${MAX_IN_FLIGHT_REQUESTS:-64}
       # Behind the frontend's nginx: take the client IP from X-Forwarded-For set by that trusted proxy,
       # so per-IP rate limits apply per user and not to nginx as a whole.
-      SERVER_FORWARD_HEADERS_STRATEGY: native
+      SERVER_REQUEST_HEADER_FORWARDED_STRATEGY: web-server
     # Only this machine can reach the backend directly; everyone else goes through nginx. Tomcat trusts
     # X-Forwarded-For from private addresses, so a port open to the network would let clients pick their IP.
     ports:

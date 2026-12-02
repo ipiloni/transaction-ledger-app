@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/v1/users/me/password": {
+    "/api/v1/auth/login": {
         parameters: {
             query?: never;
             header?: never;
@@ -12,13 +12,114 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
         /**
-         * Change the authenticated user's password
-         * @description Requires the current password. The new one follows the registration rules, must not be a common password or contain the email, and must differ from the current one. Tokens issued before the change remain valid until they expire. Rate limited per client IP like login.
+         * Log in
+         * @description Returns a signed HS256 access token for API clients (send it as 'Authorization: Bearer') and also sets it in an HttpOnly, Secure, SameSite=Strict session cookie for browsers, which never need to read it. Wrong email and wrong password produce the same response, so accounts cannot be enumerated. Rate limited per client IP.
          */
-        put: operations["changePassword"];
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log out
+         * @description Deletes the session cookie. Tokens are stateless JWTs, so a token copied elsewhere stays valid until it expires.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a new account
+         * @description Email is trimmed and lower-cased and must be unique. Password: 12-72 characters (at most 72 bytes in UTF-8, the BCrypt limit), not one of the most common passwords and not containing the email. Passwords are stored as BCrypt hashes only.
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/currencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List supported currencies
+         * @description The currencies a transaction may use, with the decimal places each one allows. Clients should use this list instead of hard-coding one, so both sides always agree.
+         */
+        get: operations["list_2"];
+        put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List saved recipients
+         * @description Sorted by name. At most 100 per user.
+         */
+        get: operations["list_1"];
+        put?: never;
+        /** Save a recipient */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved recipient
+         * @description Returns 404 both when the id does not exist and when it belongs to another user.
+         */
+        delete: operations["delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -54,7 +155,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/recipients": {
+    "/api/v1/transactions/export": {
         parameters: {
             query?: never;
             header?: never;
@@ -62,108 +163,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List saved recipients
-         * @description Sorted by name. At most 100 per user.
+         * Export the history as CSV
+         * @description Every transaction matching the same filters as the history (`from`, `to`, `direction`, `sort`), all pages at once, as a CSV file: UTF-8 with a byte order mark, comma separated, CRLF line ends and a header row (`date,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id`). Amounts keep the currency's decimals with a dot; dates are UTC instants. Free-text cells that a spreadsheet would run as a formula start with an apostrophe.
+         *
+         *     At most 10,000 rows: a larger result returns `422 EXPORT_TOO_LARGE` and no file, never a truncated one. Errors are JSON, as everywhere else.
          */
-        get: operations["list_1"];
-        put?: never;
-        /** Save a recipient */
-        post: operations["create_1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Register a new account
-         * @description Email is trimmed and lower-cased and must be unique. Password: 12-72 characters (at most 72 bytes in UTF-8, the BCrypt limit), not one of the most common passwords and not containing the email. Passwords are stored as BCrypt hashes only.
-         */
-        post: operations["register"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Log out
-         * @description Deletes the session cookie. Tokens are stateless JWTs, so a token copied elsewhere stays valid until it expires.
-         */
-        post: operations["logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Log in
-         * @description Returns a signed HS256 access token for API clients (send it as 'Authorization: Bearer') and also sets it in an HttpOnly, Secure, SameSite=Strict session cookie for browsers, which never need to read it. Wrong email and wrong password produce the same response, so accounts cannot be enumerated. Rate limited per client IP.
-         */
-        post: operations["login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get the authenticated user's profile */
-        get: operations["me"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/transactions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get one transaction
-         * @description Returns 404 both when the id does not exist and when it belongs to another user, so transaction ids cannot be probed.
-         */
-        get: operations["get"];
+        get: operations["export"];
         put?: never;
         post?: never;
         delete?: never;
@@ -192,7 +197,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/transactions/export": {
+    "/api/v1/transactions/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -200,12 +205,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export the history as CSV
-         * @description Every transaction matching the same filters as the history (`from`, `to`, `direction`, `sort`), all pages at once, as a CSV file: UTF-8 with a byte order mark, comma separated, CRLF line ends and a header row (`date,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id`). Amounts keep the currency's decimals with a dot; dates are UTC instants. Free-text cells that a spreadsheet would run as a formula start with an apostrophe.
-         *
-         *     At most 10,000 rows: a larger result returns `422 EXPORT_TOO_LARGE` and no file, never a truncated one. Errors are JSON, as everywhere else.
+         * Get one transaction
+         * @description Returns 404 both when the id does not exist and when it belongs to another user, so transaction ids cannot be probed.
          */
-        get: operations["export"];
+        get: operations["get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -214,18 +217,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/currencies": {
+    "/api/v1/users/me": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * List supported currencies
-         * @description The currencies a transaction may use, with the decimal places each one allows. Clients should use this list instead of hard-coding one, so both sides always agree.
-         */
-        get: operations["list_2"];
+        /** Get the authenticated user's profile */
+        get: operations["me"];
         put?: never;
         post?: never;
         delete?: never;
@@ -234,7 +234,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/recipients/{id}": {
+    "/api/v1/users/me/password": {
         parameters: {
             query?: never;
             header?: never;
@@ -242,13 +242,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        post?: never;
         /**
-         * Delete a saved recipient
-         * @description Returns 404 both when the id does not exist and when it belongs to another user.
+         * Change the authenticated user's password
+         * @description Requires the current password. The new one follows the registration rules, must not be a common password or contain the email, and must differ from the current one. Tokens issued before the change remain valid until they expire. Rate limited per client IP like login.
          */
-        delete: operations["delete"];
+        put: operations["changePassword"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -274,6 +274,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Signed access token */
+        AuthResponse: {
+            /** @description JWT to send as 'Authorization: Bearer <token>' */
+            accessToken: string;
+            /**
+             * Format: int64
+             * @description Seconds until the token expires
+             * @example 3600
+             */
+            expiresIn: number;
+            /** @example Bearer */
+            tokenType: string;
+        };
         /** @description Password change for the authenticated user */
         ChangePasswordRequest: {
             /** @description The password in use today */
@@ -281,20 +294,32 @@ export interface components {
             /** @description Same rules as registration: 12 to 72 characters (at most 72 bytes in UTF-8) after Unicode NFKC normalization, not a common password, not containing the email, and different from the current one */
             newPassword: string;
         };
+        /** @description Counterparty to save as a recipient */
+        CreateRecipientRequest: {
+            /**
+             * @description Spaces removed and upper-cased; validated like any counterparty IBAN
+             * @example GB82WEST12345698765432
+             */
+            iban: string;
+            /**
+             * @description Display name; Unicode NFC-normalized and trimmed
+             * @example Northside Lettings
+             */
+            name: string;
+        };
         /** @description Transaction to record for the authenticated user */
         CreateTransactionRequest: {
-            /**
-             * @description DEBIT for outgoing money, CREDIT for incoming money
-             * @example DEBIT
-             * @enum {string}
-             */
-            direction: "DEBIT" | "CREDIT";
             /**
              * Format: decimal
              * @description Strictly positive amount. Up to 15 integer digits; decimals may not exceed the currency's minor units (EUR 2, JPY 0, KWD 3). Never rounded.
              * @example 1250.5
              */
             amount: number;
+            /**
+             * @description Counterparty IBAN; spaces removed and upper-cased. Validated for country, length, format and checksum only, which does not prove the account exists
+             * @example DE89370400440532013000
+             */
+            counterpartyIban: string;
             /**
              * @description ISO 4217 code; trimmed and upper-cased
              * @example EUR
@@ -306,109 +331,94 @@ export interface components {
              */
             description: string;
             /**
-             * @description Counterparty IBAN; spaces removed and upper-cased. Validated for country, length, format and checksum only, which does not prove the account exists
-             * @example DE89370400440532013000
-             */
-            counterpartyIban: string;
-        };
-        /** @description Recorded transaction */
-        TransactionResponse: {
-            /**
-             * Format: uuid
-             * @example 3f1c2b0e-8a4d-4c1e-9b7a-2d5e6f708192
-             */
-            id: string;
-            /**
+             * @description DEBIT for outgoing money, CREDIT for incoming money
              * @example DEBIT
              * @enum {string}
              */
             direction: "DEBIT" | "CREDIT";
+        };
+        /** @description A currency the ledger accepts */
+        CurrencyResponse: {
             /**
-             * Format: decimal
-             * @example 1250.5
+             * @description ISO 4217 code
+             * @example EUR
              */
-            amount: number;
+            code: string;
+            /**
+             * Format: int32
+             * @description Maximum decimal places an amount may have
+             * @example 2
+             */
+            minorUnits: number;
+        };
+        /** @description Totals of one currency */
+        CurrencyTotalsResponse: {
             /** @example EUR */
             currency: string;
-            /** @example Monthly rent payment */
-            description: string;
-            /** @example DE89370400440532013000 */
-            counterpartyIban: string;
             /**
-             * @description The saved recipient's name when the counterparty IBAN is one of the user's recipients
-             * @example Northside Lettings
+             * Format: decimal
+             * @description Sum of CREDIT amounts
+             * @example 2850
              */
-            counterpartyName: string | null;
+            received: number;
+            /**
+             * Format: int64
+             * @description Number of CREDIT transactions
+             * @example 1
+             */
+            receivedCount: number;
+            /**
+             * Format: decimal
+             * @description Sum of DEBIT amounts
+             * @example 1342.25
+             */
+            sent: number;
+            /**
+             * Format: int64
+             * @description Number of DEBIT transactions
+             * @example 6
+             */
+            sentCount: number;
+        };
+        /** @description Uniform error body returned by every failing request */
+        ErrorResponse: {
+            /**
+             * @description Stable machine-readable error code. One of: VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE, UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED, TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED, EXPORT_TOO_LARGE, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR
+             * @example VALIDATION_FAILED
+             */
+            code: string;
+            /** @description Every rejected field; present only when the error concerns specific fields */
+            errors?: components["schemas"]["FieldViolation"][];
+            /**
+             * @description Human-readable, client-safe description; for field errors, every entry of `errors` as "field: message" joined by "; "
+             * @example amount: must be greater than 0
+             */
+            message: string;
+            /**
+             * Format: int32
+             * @description HTTP status code
+             * @example 400
+             */
+            statusCode: number;
             /**
              * Format: date-time
+             * @description UTC time the error was produced
              * @example 2026-12-01T09:00:00Z
              */
-            createdAt: string;
+            timestamp: string;
         };
-        /** @description Counterparty to save as a recipient */
-        CreateRecipientRequest: {
+        /** @description One rejected field and the reason */
+        FieldViolation: {
             /**
-             * @description Display name; Unicode NFC-normalized and trimmed
-             * @example Northside Lettings
+             * @description Request field name
+             * @example amount
              */
-            name: string;
+            field: string;
             /**
-             * @description Spaces removed and upper-cased; validated like any counterparty IBAN
-             * @example GB82WEST12345698765432
+             * @description Client-safe reason
+             * @example must be greater than 0
              */
-            iban: string;
-        };
-        /** @description Saved payee */
-        RecipientResponse: {
-            /**
-             * Format: uuid
-             * @example 5b0e7c2a-4d1f-4a8e-9f3c-1a2b3c4d5e6f
-             */
-            id: string;
-            /** @example Northside Lettings */
-            name: string;
-            /** @example GB82WEST12345698765432 */
-            iban: string;
-            /**
-             * Format: date-time
-             * @example 2026-12-01T09:00:00Z
-             */
-            createdAt: string;
-        };
-        /** @description New account: holder name and credentials */
-        RegisterRequest: {
-            /**
-             * @description Account holder's name; Unicode NFC-normalized and trimmed
-             * @example Jane Doe
-             */
-            fullName: string;
-            /**
-             * @description Trimmed and lower-cased; must be unique
-             * @example jane.doe@example.com
-             */
-            email: string;
-            /**
-             * @description 12 to 72 characters (and at most 72 bytes in UTF-8) after Unicode NFKC normalization, no control characters, not one of the most common passwords and not containing the email
-             * @example correct-horse-battery-staple
-             */
-            password: string;
-        };
-        /** @description Authenticated user profile */
-        UserResponse: {
-            /**
-             * Format: uuid
-             * @example 8d2f6c1a-1b3e-4f5a-9c7d-0e1f2a3b4c5d
-             */
-            id: string;
-            /** @example Jane Doe */
-            fullName: string;
-            /** @example jane.doe@example.com */
-            email: string;
-            /**
-             * Format: date-time
-             * @example 2026-12-01T09:00:00Z
-             */
-            createdAt: string;
+            message: string;
         };
         /** @description Login credentials */
         LoginRequest: {
@@ -417,22 +427,11 @@ export interface components {
             /** @example correct-horse-battery-staple */
             password: string;
         };
-        /** @description Signed access token */
-        AuthResponse: {
-            /** @description JWT to send as 'Authorization: Bearer <token>' */
-            accessToken: string;
-            /** @example Bearer */
-            tokenType: string;
-            /**
-             * Format: int64
-             * @description Seconds until the token expires
-             * @example 3600
-             */
-            expiresIn: number;
-        };
         /** @description One page of results plus pagination metadata */
         PageResponseTransactionResponse: {
             content: components["schemas"]["TransactionResponse"][];
+            first: boolean;
+            last: boolean;
             /**
              * Format: int32
              * @description Zero-based page number
@@ -455,40 +454,79 @@ export interface components {
              * @example 3
              */
             totalPages: number;
-            first: boolean;
-            last: boolean;
         };
-        /** @description Totals of one currency */
-        CurrencyTotalsResponse: {
+        /** @description Saved payee */
+        RecipientResponse: {
+            /**
+             * Format: date-time
+             * @example 2026-12-01T09:00:00Z
+             */
+            createdAt: string;
+            /** @example GB82WEST12345698765432 */
+            iban: string;
+            /**
+             * Format: uuid
+             * @example 5b0e7c2a-4d1f-4a8e-9f3c-1a2b3c4d5e6f
+             */
+            id: string;
+            /** @example Northside Lettings */
+            name: string;
+        };
+        /** @description New account: holder name and credentials */
+        RegisterRequest: {
+            /**
+             * @description Trimmed and lower-cased; must be unique
+             * @example jane.doe@example.com
+             */
+            email: string;
+            /**
+             * @description Account holder's name; Unicode NFC-normalized and trimmed
+             * @example Jane Doe
+             */
+            fullName: string;
+            /**
+             * @description 12 to 72 characters (and at most 72 bytes in UTF-8) after Unicode NFKC normalization, no control characters, not one of the most common passwords and not containing the email
+             * @example correct-horse-battery-staple
+             */
+            password: string;
+        };
+        /** @description Recorded transaction */
+        TransactionResponse: {
+            /**
+             * Format: decimal
+             * @example 1250.5
+             */
+            amount: number;
+            /** @example DE89370400440532013000 */
+            counterpartyIban: string;
+            /**
+             * @description The saved recipient's name when the counterparty IBAN is one of the user's recipients
+             * @example Northside Lettings
+             */
+            counterpartyName: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-12-01T09:00:00Z
+             */
+            createdAt: string;
             /** @example EUR */
             currency: string;
+            /** @example Monthly rent payment */
+            description: string;
             /**
-             * Format: decimal
-             * @description Sum of CREDIT amounts
-             * @example 2850
+             * @example DEBIT
+             * @enum {string}
              */
-            received: number;
+            direction: "DEBIT" | "CREDIT";
             /**
-             * Format: decimal
-             * @description Sum of DEBIT amounts
-             * @example 1342.25
+             * Format: uuid
+             * @example 3f1c2b0e-8a4d-4c1e-9b7a-2d5e6f708192
              */
-            sent: number;
-            /**
-             * Format: int64
-             * @description Number of CREDIT transactions
-             * @example 1
-             */
-            receivedCount: number;
-            /**
-             * Format: int64
-             * @description Number of DEBIT transactions
-             * @example 6
-             */
-            sentCount: number;
+            id: string;
         };
         /** @description Totals received and sent in a period, per currency */
         TransactionSummaryResponse: {
+            currencies: components["schemas"]["CurrencyTotalsResponse"][];
             /**
              * Format: date-time
              * @description Inclusive lower bound, or null when open
@@ -501,61 +539,23 @@ export interface components {
              * @example 2026-12-31T23:59:59Z
              */
             to: string | null;
-            currencies: components["schemas"]["CurrencyTotalsResponse"][];
         };
-        /** @description A currency the ledger accepts */
-        CurrencyResponse: {
-            /**
-             * @description ISO 4217 code
-             * @example EUR
-             */
-            code: string;
-            /**
-             * Format: int32
-             * @description Maximum decimal places an amount may have
-             * @example 2
-             */
-            minorUnits: number;
-        };
-        /** @description Uniform error body returned by every failing request */
-        ErrorResponse: {
-            /**
-             * @description Stable machine-readable error code. One of: VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE, UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED, TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED, EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED, EXPORT_TOO_LARGE, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE, INTERNAL_ERROR
-             * @example VALIDATION_FAILED
-             */
-            code: string;
-            /**
-             * Format: int32
-             * @description HTTP status code
-             * @example 400
-             */
-            statusCode: number;
-            /**
-             * @description Human-readable, client-safe description; for field errors, every entry of `errors` as "field: message" joined by "; "
-             * @example amount: must be greater than 0
-             */
-            message: string;
-            /** @description Every rejected field; present only when the error concerns specific fields */
-            errors?: components["schemas"]["FieldViolation"][];
+        /** @description Authenticated user profile */
+        UserResponse: {
             /**
              * Format: date-time
-             * @description UTC time the error was produced
              * @example 2026-12-01T09:00:00Z
              */
-            timestamp: string;
-        };
-        /** @description One rejected field and the reason */
-        FieldViolation: {
+            createdAt: string;
+            /** @example jane.doe@example.com */
+            email: string;
+            /** @example Jane Doe */
+            fullName: string;
             /**
-             * @description Request field name
-             * @example amount
+             * Format: uuid
+             * @example 8d2f6c1a-1b3e-4f5a-9c7d-0e1f2a3b4c5d
              */
-            field: string;
-            /**
-             * @description Client-safe reason
-             * @example must be greater than 0
-             */
-            message: string;
+            id: string;
         };
     };
     responses: never;
@@ -566,7 +566,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    changePassword: {
+    login: {
         parameters: {
             query?: never;
             header?: never;
@@ -575,18 +575,210 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChangePasswordRequest"];
+                "application/json": components["schemas"]["LoginRequest"];
             };
         };
         responses: {
-            /** @description Password changed */
+            /** @description Authenticated */
+            200: {
+                headers: {
+                    /** @description __Host-ledger_session=<token>; HttpOnly; Secure; SameSite=Strict; Path=/ */
+                    "Set-Cookie"?: unknown;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid email or password (INVALID_CREDENTIALS) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session cookie cleared */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Current password incorrect (CURRENT_PASSWORD_INCORRECT) or invalid new password (VALIDATION_FAILED) */
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Account created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Email already registered (EMAIL_ALREADY_REGISTERED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrencyResponse"][];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -597,6 +789,233 @@ export interface operations {
             };
             /** @description Missing, invalid or expired token (UNAUTHORIZED) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientResponse"][];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRecipientRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientResponse"];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description That IBAN is already saved (RECIPIENT_ALREADY_SAVED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 100 recipients already saved (RECIPIENT_LIMIT_REACHED) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Recipient id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found or not owned by the caller (RECIPIENT_NOT_FOUND) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -823,22 +1242,39 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    export: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Inclusive lower bound (ISO-8601 instant)
+                 * @example 2026-01-01T00:00:00Z
+                 */
+                from?: string;
+                /**
+                 * @description Inclusive upper bound (ISO-8601 instant)
+                 * @example 2026-12-31T23:59:59Z
+                 */
+                to?: string;
+                /** @description Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted */
+                direction?: "DEBIT" | "CREDIT";
+                /** @description Sort field and direction. `amount` orders by the signed amount (received positive, sent negative) within each currency, currencies alphabetically, since amounts in different currencies are not comparable without an exchange rate. Ties are broken newest first. */
+                sort?: "createdAt,desc" | "createdAt,asc" | "amount,desc" | "amount,asc";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description The CSV file */
             200: {
                 headers: {
+                    /** @description attachment; filename="ledger-transactions.csv" */
+                    "Content-Disposition"?: unknown;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RecipientResponse"][];
+                    "text/csv": string;
                 };
             };
             /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
@@ -859,85 +1295,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error (INTERNAL_ERROR) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    create_1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateRecipientRequest"];
-            };
-        };
-        responses: {
-            /** @description Saved */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecipientResponse"];
-                };
-            };
-            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description That IBAN is already saved (RECIPIENT_ALREADY_SAVED) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description 100 recipients already saved (RECIPIENT_LIMIT_REACHED) */
+            /** @description More than 10,000 transactions match (EXPORT_TOO_LARGE) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -975,216 +1333,33 @@ export interface operations {
             };
         };
     };
-    register: {
+    summary: {
         parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegisterRequest"];
+            query?: {
+                /**
+                 * @description Inclusive lower bound (ISO-8601 instant)
+                 * @example 2026-12-01T00:00:00Z
+                 */
+                from?: string;
+                /**
+                 * @description Inclusive upper bound (ISO-8601 instant)
+                 * @example 2026-12-31T23:59:59Z
+                 */
+                to?: string;
             };
-        };
-        responses: {
-            /** @description Account created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserResponse"];
-                };
-            };
-            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Email already registered (EMAIL_ALREADY_REGISTERED) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error (INTERNAL_ERROR) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    logout: {
-        parameters: {
-            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Session cookie cleared */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error (INTERNAL_ERROR) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    login: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-            };
-        };
-        responses: {
-            /** @description Authenticated */
-            200: {
-                headers: {
-                    /** @description __Host-ledger_session=<token>; HttpOnly; Secure; SameSite=Strict; Path=/ */
-                    "Set-Cookie"?: unknown;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthResponse"];
-                };
-            };
-            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid email or password (INVALID_CREDENTIALS) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error (INTERNAL_ERROR) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    me: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
+            /** @description Totals per currency (empty when nothing moved) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserResponse"];
+                    "application/json": components["schemas"]["TransactionSummaryResponse"];
                 };
             };
             /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
@@ -1311,174 +1486,7 @@ export interface operations {
             };
         };
     };
-    summary: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Inclusive lower bound (ISO-8601 instant)
-                 * @example 2026-12-01T00:00:00Z
-                 */
-                from?: string;
-                /**
-                 * @description Inclusive upper bound (ISO-8601 instant)
-                 * @example 2026-12-31T23:59:59Z
-                 */
-                to?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Totals per currency (empty when nothing moved) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransactionSummaryResponse"];
-                };
-            };
-            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error (INTERNAL_ERROR) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    export: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Inclusive lower bound (ISO-8601 instant)
-                 * @example 2026-01-01T00:00:00Z
-                 */
-                from?: string;
-                /**
-                 * @description Inclusive upper bound (ISO-8601 instant)
-                 * @example 2026-12-31T23:59:59Z
-                 */
-                to?: string;
-                /** @description Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted */
-                direction?: "DEBIT" | "CREDIT";
-                /** @description Sort field and direction. `amount` orders by the signed amount (received positive, sent negative) within each currency, currencies alphabetically, since amounts in different currencies are not comparable without an exchange rate. Ties are broken newest first. */
-                sort?: "createdAt,desc" | "createdAt,asc" | "amount,desc" | "amount,asc";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The CSV file */
-            200: {
-                headers: {
-                    /** @description attachment; filename="ledger-transactions.csv" */
-                    "Content-Disposition"?: unknown;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/csv": string;
-                };
-            };
-            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description More than 10,000 transactions match (EXPORT_TOO_LARGE) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error (INTERNAL_ERROR) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    list_2: {
+    me: {
         parameters: {
             query?: never;
             header?: never;
@@ -1493,7 +1501,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CurrencyResponse"][];
+                    "application/json": components["schemas"]["UserResponse"];
                 };
             };
             /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
@@ -1543,26 +1551,27 @@ export interface operations {
             };
         };
     };
-    delete: {
+    changePassword: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                /** @description Recipient id */
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
         responses: {
-            /** @description Deleted */
+            /** @description Password changed */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            /** @description Current password incorrect (CURRENT_PASSWORD_INCORRECT) or invalid new password (VALIDATION_FAILED) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1573,15 +1582,6 @@ export interface operations {
             };
             /** @description Missing, invalid or expired token (UNAUTHORIZED) */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found or not owned by the caller (RECIPIENT_NOT_FOUND) */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
