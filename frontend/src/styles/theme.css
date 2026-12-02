@@ -42,11 +42,6 @@
   /* ---- Type --------------------------------------------------------------------------------- */
   --font-sans: 'Geist Variable', system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;  /* IBANs and IDs only */
-  /* Tailwind's text sizes are rem-based for a 16px root; the root here is 14px, so the small sizes are
-     pinned to what their names promise: buttons (text-sm) match body text and nothing drops below 12px. */
-  --text-xs: 12px;
-  --text-sm: 14px;
-  --text-base: 16px;
 
   /* ---- Shape ---------------------------------------------------------------------------------- */
   --radius-card: 8px;
@@ -73,13 +68,18 @@
 }
 
 @layer base {
+  /* The root keeps the browser's size (16px unless the user changed it), so every rem-based size (text,
+     heights, padding) is what Tailwind intends and follows the user's font setting. Body text is 14px. */
   html {
     background: var(--color-ground);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 20px;
     -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
   }
 
   :focus-visible {
