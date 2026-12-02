@@ -8,7 +8,8 @@ const PASSWORD = 'load-test-password-123';
 /** Registers (or reuses) a user and returns its bearer token. Runs in setup(), never under load. */
 export function userToken(email) {
   const credentials = JSON.stringify({ email, password: PASSWORD });
-  const registered = http.post(`${BASE_URL}/api/v1/auth/register`, credentials, { headers: JSON_HEADERS });
+  const registration = JSON.stringify({ fullName: 'Load Test', email, password: PASSWORD });
+  const registered = http.post(`${BASE_URL}/api/v1/auth/register`, registration, { headers: JSON_HEADERS });
   if (registered.status !== 201 && registered.status !== 409) {
     fail(`register ${email} failed: ${registered.status} ${registered.body}`);
   }
