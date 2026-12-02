@@ -367,6 +367,9 @@
         },
         {
           "name": "List without token (401)",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
           "request": {
             "auth": {
               "type": "noauth"
