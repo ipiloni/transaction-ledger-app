@@ -15,6 +15,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -227,6 +231,38 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
 
     // ------------------------------------------------------------ idempotency
 
+    /**
+     * All or nothing: the database accepts the INSERT, then fails the COMMIT (a deferred constraint
+     * trigger, created only for this test). Nothing may be left behind, and since nothing was stored,
+     * the same idempotency key must still be free for the retry.
+     */
+    @Test
+    void aFailureAtCommitLeavesNothingBehindAndTheRetrySucceeds() throws Exception {
+        jdbcTemplate.execute("""
+                CREATE FUNCTION fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'simulated failure at commit'; END $$""");
+        jdbcTemplate.execute("""
+                CREATE CONSTRAINT TRIGGER fail_at_commit AFTER INSERT ON transactions
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_at_commit()""");
+        try {
+            mockMvc.perform(post("/api/v1/transactions").header("Authorization", user.bearer())
+                            .header("Idempotency-Key", "atomicity-check-1").contentType(MediaType.APPLICATION_JSON)
+                            .content(transactionJson("10", "EUR")))
+                    .andExpect(status().is5xxServerError())
+                    .andExpect(jsonPath("$.message").value(not(containsString("simulated"))));
+            assertThat(transactionCount()).isZero();
+        } finally {
+            jdbcTemplate.execute("DROP TRIGGER fail_at_commit ON transactions");
+            jdbcTemplate.execute("DROP FUNCTION fail_at_commit()");
+        }
+
+        mockMvc.perform(post("/api/v1/transactions").header("Authorization", user.bearer())
+                        .header("Idempotency-Key", "atomicity-check-1").contentType(MediaType.APPLICATION_JSON)
+                        .content(transactionJson("10", "EUR")))
+                .andExpect(status().isCreated());
+        assertThat(transactionCount()).isEqualTo(1);
+    }
+
     @Test
     void idempotentRetryReturnsTheOriginalWithoutDuplicating() throws Exception {
         String first = json(createWithKey("retry-key-0001", transactionJson("10.00", "EUR"))
@@ -343,9 +379,64 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
     @ValueSource(strings = {"?page=-1", "?size=0", "?size=-5", "?size=101", "?size=abc", "?page=1.5",
             "?sort=password,asc", "?sort=createdAt", "?sort=createdAt,sideways", "?sort=id;DROP TABLE users",
             "?from=yesterday", "?to=2026-13-01T00:00:00Z", "?from=2026-01-01", "?page=99999999999",
-            "?to=-5000-01-01T00:00:00Z"})
+            "?to=-5000-01-01T00:00:00Z", "?direction=IN", "?direction=credit;--"})
     void invalidQueryParametersAreRejected(String query) throws Exception {
         listTransactions(user, query).andExpect(errorBody("INVALID_PARAMETER", 400));
+    }
+
+    @Test
+    void historyCanBeLimitedToReceivedOrSent() throws Exception {
+        createTransaction(user, transactionJson("10", "EUR")).andExpect(status().isCreated());
+        createTransaction(user, transactionJson("20", "EUR").replace("DEBIT", "CREDIT")).andExpect(status().isCreated());
+        createTransaction(user, transactionJson("30", "EUR").replace("DEBIT", "CREDIT")).andExpect(status().isCreated());
+
+        listTransactions(user, "?direction=CREDIT")
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[*].direction", everyItem(is("CREDIT"))));
+        listTransactions(user, "?direction=DEBIT&sort=amount,desc")
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].amount").value(10.00));
+        listTransactions(user, "").andExpect(jsonPath("$.totalElements").value(3));
+    }
+
+    @Test
+    void summaryAddsUpEachCurrencyAndDirectionOfTheOwnerOnly() throws Exception {
+        createTransaction(user, transactionJson("100.10", "EUR")).andExpect(status().isCreated());
+        createTransaction(user, transactionJson("0.20", "EUR")).andExpect(status().isCreated());
+        createTransaction(user, transactionJson("2850", "EUR").replace("DEBIT", "CREDIT")).andExpect(status().isCreated());
+        createTransaction(user, transactionJson("9800", "JPY")).andExpect(status().isCreated());
+        TestUser other = registerAndLogin("someone-else@example.com");
+        createTransaction(other, transactionJson("999", "EUR")).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/transactions/summary").header("Authorization", user.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value(nullValue()))
+                .andExpect(jsonPath("$.currencies.length()").value(2))
+                .andExpect(jsonPath("$.currencies[0].currency").value("JPY"))
+                .andExpect(jsonPath("$.currencies[0].sent").value(9800))
+                .andExpect(jsonPath("$.currencies[1].currency").value("EUR"))
+                .andExpect(jsonPath("$.currencies[1].received").value(2850.00))
+                .andExpect(jsonPath("$.currencies[1].sent").value(100.30))
+                .andExpect(jsonPath("$.currencies[1].sentCount").value(2))
+                .andExpect(jsonPath("$.currencies[1].receivedCount").value(1));
+    }
+
+    @Test
+    void summaryHonoursTheDateRange() throws Exception {
+        insertTransaction(user.id(), "5", Instant.parse("2026-01-15T10:00:00Z"));
+        insertTransaction(user.id(), "7", Instant.parse("2026-02-15T10:00:00Z"));
+
+        mockMvc.perform(get("/api/v1/transactions/summary?from=2026-02-01T00:00:00Z&to=2026-02-28T23:59:59Z")
+                        .header("Authorization", user.bearer()))
+                .andExpect(jsonPath("$.currencies[0].received").value(7.00))
+                .andExpect(jsonPath("$.currencies[0].receivedCount").value(1));
+        mockMvc.perform(get("/api/v1/transactions/summary?from=2030-01-01T00:00:00Z")
+                        .header("Authorization", user.bearer()))
+                .andExpect(jsonPath("$.currencies").isEmpty());
+        mockMvc.perform(get("/api/v1/transactions/summary?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z")
+                        .header("Authorization", user.bearer()))
+                .andExpect(errorBody("INVALID_DATE_RANGE", 400));
+        mockMvc.perform(get("/api/v1/transactions/summary")).andExpect(errorBody("UNAUTHORIZED", 401));
     }
 
     @Test

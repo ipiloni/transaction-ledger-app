@@ -10,6 +10,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.http.MediaType;
 
+import java.util.Set;
+import java.util.stream.Collectors;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,7 +35,8 @@ class DemoDataSeederIntegrationTest extends AbstractIntegrationTest {
     private DemoDataSeeder seeder() {
         LedgerProperties properties = new LedgerProperties(
                 new LedgerProperties.DemoData(true, "Demo User", EMAIL, DEMO_PASSWORD));
-        return new DemoDataSeeder(properties, userRepository, authService, recipientService, transactionService);
+        return new DemoDataSeeder(properties, userRepository, authService, recipientService, transactionService,
+                jdbcTemplate);
     }
 
     private long count(String sql) {
@@ -44,12 +48,19 @@ class DemoDataSeederIntegrationTest extends AbstractIntegrationTest {
         seeder().run(new DefaultApplicationArguments());
         seeder().run(new DefaultApplicationArguments());
 
-        long payees = DemoDataSeeder.HISTORY.stream().filter(entry -> entry.payee() != null).count();
+        Set<String> payeeIbans = DemoDataSeeder.PAYEES.stream().map(DemoDataSeeder.Payee::iban).collect(Collectors.toSet());
+        long toPayees = DemoDataSeeder.HISTORY.stream().filter(entry -> payeeIbans.contains(entry.iban())).count();
+        assertThat(DemoDataSeeder.HISTORY).hasSizeGreaterThanOrEqualTo(50);
         assertThat(count("SELECT count(*) FROM users")).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM transactions")).isEqualTo(DemoDataSeeder.HISTORY.size());
-        assertThat(count("SELECT count(*) FROM recipients")).isEqualTo(payees);
-        assertThat(count("SELECT count(*) FROM transactions WHERE counterparty_name IS NOT NULL")).isEqualTo(payees);
+        assertThat(count("SELECT count(*) FROM recipients")).isEqualTo(DemoDataSeeder.PAYEES.size());
+        assertThat(count("SELECT count(*) FROM transactions WHERE counterparty_name IS NOT NULL")).isEqualTo(toPayees);
         assertThat(count("SELECT count(DISTINCT direction) FROM transactions")).isEqualTo(2);
+        assertThat(count("SELECT count(DISTINCT currency) FROM transactions")).isGreaterThan(1);
+        // Spread over about six months, all in the past, so the date filter has something to work with.
+        assertThat(count("SELECT count(*) FROM transactions WHERE created_at > now()")).isZero();
+        assertThat(count("SELECT count(*) FROM transactions WHERE created_at < now() - interval '150 days'")).isPositive();
+        assertThat(count("SELECT count(DISTINCT date_trunc('month', created_at)) FROM transactions")).isGreaterThanOrEqualTo(6);
 
         mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(credentials(EMAIL, DEMO_PASSWORD))).andExpect(status().isOk());

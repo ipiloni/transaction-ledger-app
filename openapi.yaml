@@ -124,6 +124,16 @@ paths:
           type: string
           format: date-time
         example: 2026-01-31T23:59:59Z
+      - name: direction
+        in: query
+        description: Only received (CREDIT) or only sent (DEBIT) transactions; both
+          when omitted
+        required: false
+        schema:
+          type: string
+          enum:
+          - DEBIT
+          - CREDIT
       - name: sort
         in: query
         description: Sort field and direction
@@ -611,6 +621,74 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "400":
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - bearerAuth: []
+  /api/v1/transactions/summary:
+    get:
+      tags:
+      - Transactions
+      summary: Totals received and sent
+      description: "Sums the authenticated user's CREDIT (received) and DEBIT (sent)\
+        \ amounts per currency,                     in the same optional, inclusive\
+        \ date range as the history. Amounts in different                     currencies\
+        \ are never added together. Currencies come largest volume first."
+      operationId: summary
+      parameters:
+      - name: from
+        in: query
+        description: Inclusive lower bound (ISO-8601 instant)
+        required: false
+        schema:
+          type: string
+          format: date-time
+        example: 2026-12-01T00:00:00Z
+      - name: to
+        in: query
+        description: Inclusive upper bound (ISO-8601 instant)
+        required: false
+        schema:
+          type: string
+          format: date-time
+        example: 2026-12-31T23:59:59Z
+      responses:
+        "200":
+          description: Totals per currency (empty when nothing moved)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionSummaryResponse"
         "400":
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
@@ -1280,6 +1358,63 @@ components:
         last:
           type: boolean
       description: One page of results plus pagination metadata
+    CurrencyTotalsResponse:
+      required:
+      - currency
+      - received
+      - receivedCount
+      - sent
+      - sentCount
+      type: object
+      properties:
+        currency:
+          type: string
+          example: EUR
+        received:
+          type: number
+          description: Sum of CREDIT amounts
+          format: decimal
+          example: 2850.0
+        sent:
+          type: number
+          description: Sum of DEBIT amounts
+          format: decimal
+          example: 1342.25
+        receivedCount:
+          type: integer
+          description: Number of CREDIT transactions
+          format: int64
+          example: 1
+        sentCount:
+          type: integer
+          description: Number of DEBIT transactions
+          format: int64
+          example: 6
+      description: Totals of one currency
+    TransactionSummaryResponse:
+      required:
+      - currencies
+      - from
+      - to
+      type: object
+      properties:
+        from:
+          type: string
+          description: "Inclusive lower bound, or null when open"
+          format: date-time
+          nullable: true
+          example: 2026-12-01T00:00:00Z
+        to:
+          type: string
+          description: "Inclusive upper bound, or null when open"
+          format: date-time
+          nullable: true
+          example: 2026-12-31T23:59:59Z
+        currencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrencyTotalsResponse"
+      description: "Totals received and sent in a period, per currency"
     CurrencyResponse:
       required:
       - code

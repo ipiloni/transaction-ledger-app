@@ -5,7 +5,9 @@ import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
 import com.ipiloni.transactionledgerapp.dto.PageResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionSort;
+import com.ipiloni.transactionledgerapp.dto.TransactionSummaryResponse;
 import com.ipiloni.transactionledgerapp.dto.ValidationPatterns;
+import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -97,10 +99,24 @@ public interface TransactionApi {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @Parameter(description = "Inclusive upper bound (ISO-8601 instant)", example = "2026-01-31T23:59:59Z")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @Parameter(description = "Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted")
+            @RequestParam(required = false) TransactionDirection direction,
             @Parameter(description = "Sort field and direction", schema = @Schema(type = "string",
                     allowableValues = {"createdAt,desc", "createdAt,asc", "amount,desc", "amount,asc"},
                     defaultValue = TransactionSort.DEFAULT))
             @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort);
+
+    @Operation(summary = "Totals received and sent",
+            description = """
+                    Sums the authenticated user's CREDIT (received) and DEBIT (sent) amounts per currency,                     in the same optional, inclusive date range as the history. Amounts in different                     currencies are never added together. Currencies come largest volume first.""")
+    @ApiResponse(responseCode = "200", description = "Totals per currency (empty when nothing moved)")
+    @GetMapping("/summary")
+    TransactionSummaryResponse summary(
+            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
+            @Parameter(description = "Inclusive lower bound (ISO-8601 instant)", example = "2026-12-01T00:00:00Z")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @Parameter(description = "Inclusive upper bound (ISO-8601 instant)", example = "2026-12-31T23:59:59Z")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to);
 
     @Operation(summary = "Get one transaction",
             description = "Returns 404 both when the id does not exist and when it belongs to another user, "

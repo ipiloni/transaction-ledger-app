@@ -4,6 +4,8 @@ import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
 import com.ipiloni.transactionledgerapp.dto.PageResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionSort;
+import com.ipiloni.transactionledgerapp.dto.TransactionSummaryResponse;
+import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
 import com.ipiloni.transactionledgerapp.security.JwtService;
 import com.ipiloni.transactionledgerapp.service.TransactionService;
 import org.springframework.http.HttpStatus;
@@ -40,8 +42,13 @@ public class TransactionController implements TransactionApi {
 
     @Override
     public PageResponse<TransactionResponse> list(Jwt jwt, int page, int size, Instant from, Instant to,
-                                                  TransactionSort sort) {
-        return transactionService.list(JwtService.ownerId(jwt), from, to, page, size, sort);
+                                                  TransactionDirection direction, TransactionSort sort) {
+        return transactionService.list(JwtService.ownerId(jwt), from, to, direction, page, size, sort);
+    }
+
+    @Override
+    public TransactionSummaryResponse summary(Jwt jwt, Instant from, Instant to) {
+        return transactionService.summary(JwtService.ownerId(jwt), from, to);
     }
 
     @Override

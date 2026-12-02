@@ -4,8 +4,11 @@ import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
 import com.ipiloni.transactionledgerapp.dto.PageResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionSort;
+import com.ipiloni.transactionledgerapp.dto.TransactionSummaryResponse;
+import com.ipiloni.transactionledgerapp.dto.TransactionSummaryResponse.CurrencyTotals;
 import com.ipiloni.transactionledgerapp.entity.Recipient;
 import com.ipiloni.transactionledgerapp.entity.Transaction;
+import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
 import com.ipiloni.transactionledgerapp.exception.ApiException;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
 import com.ipiloni.transactionledgerapp.repository.RecipientRepository;
@@ -13,6 +16,7 @@ import com.ipiloni.transactionledgerapp.repository.TransactionRepository;
 import com.ipiloni.transactionledgerapp.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -25,8 +29,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Currency;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -99,22 +107,53 @@ public class TransactionService {
                 .orElseThrow(() -> new ApiException(ErrorCode.TRANSACTION_NOT_FOUND));
     }
 
-    /** Both bounds are inclusive; a missing bound means "unbounded" on that side. */
+    /**
+     * Both bounds are inclusive; a missing bound means "unbounded" on that side. A null direction
+     * lists both received and sent transactions.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<TransactionResponse> list(UUID ownerId, Instant from, Instant to,
+    public PageResponse<TransactionResponse> list(UUID ownerId, Instant from, Instant to, TransactionDirection direction,
                                                   int page, int size, TransactionSort sort) {
+        requireValidRange(from, to);
+        PageRequest pageRequest = PageRequest.of(page, size, sort.toSort());
+        Instant lower = from == null ? MIN_CREATED_AT : from;
+        Instant upper = to == null ? MAX_CREATED_AT : to;
+        Page<Transaction> found = direction == null
+                ? transactionRepository.findByUserIdAndCreatedAtBetween(ownerId, lower, upper, pageRequest)
+                : transactionRepository.findByUserIdAndDirectionAndCreatedAtBetween(ownerId, direction, lower, upper,
+                        pageRequest);
+        return PageResponse.from(found.map(TransactionResponse::from));
+    }
+
+    /** Money received and sent per currency in the range (bounds inclusive and optional, as in {@link #list}). */
+    @Transactional(readOnly = true)
+    public TransactionSummaryResponse summary(UUID ownerId, Instant from, Instant to) {
+        requireValidRange(from, to);
+        Map<String, CurrencyTotals> byCurrency = new HashMap<>();
+        for (TransactionRepository.Totals row : transactionRepository.sumByCurrencyAndDirection(
+                ownerId, from == null ? MIN_CREATED_AT : from, to == null ? MAX_CREATED_AT : to)) {
+            int minorUnits = Currency.getInstance(row.getCurrency()).getDefaultFractionDigits();
+            BigDecimal total = row.getTotal().setScale(minorUnits, RoundingMode.UNNECESSARY);
+            CurrencyTotals current = byCurrency.getOrDefault(row.getCurrency(), new CurrencyTotals(row.getCurrency(),
+                    BigDecimal.ZERO.setScale(minorUnits), BigDecimal.ZERO.setScale(minorUnits), 0, 0));
+            byCurrency.put(row.getCurrency(), row.getDirection() == TransactionDirection.CREDIT
+                    ? new CurrencyTotals(current.currency(), total, current.sent(), row.getCount(), current.sentCount())
+                    : new CurrencyTotals(current.currency(), current.received(), total, current.receivedCount(),
+                    row.getCount()));
+        }
+        List<CurrencyTotals> currencies = byCurrency.values().stream()
+                .sorted(Comparator.comparing((CurrencyTotals totals) -> totals.received().add(totals.sent())).reversed()
+                        .thenComparing(CurrencyTotals::currency))
+                .toList();
+        return new TransactionSummaryResponse(from, to, currencies);
+    }
+
+    private static void requireValidRange(Instant from, Instant to) {
         requireStorableInstant("from", from);
         requireStorableInstant("to", to);
         if (from != null && to != null && from.isAfter(to)) {
             throw new ApiException(ErrorCode.INVALID_DATE_RANGE);
         }
-        PageRequest pageRequest = PageRequest.of(page, size, sort.toSort());
-        return PageResponse.from(transactionRepository.findByUserIdAndCreatedAtBetween(
-                        ownerId,
-                        from == null ? MIN_CREATED_AT : from,
-                        to == null ? MAX_CREATED_AT : to,
-                        pageRequest)
-                .map(TransactionResponse::from));
     }
 
     /** Instants outside this window cannot be compared with timestamptz (PostgreSQL would fail). */

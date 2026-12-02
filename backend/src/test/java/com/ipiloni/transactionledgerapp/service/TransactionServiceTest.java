@@ -4,6 +4,8 @@ import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
 import com.ipiloni.transactionledgerapp.dto.PageResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
 import com.ipiloni.transactionledgerapp.dto.TransactionSort;
+import com.ipiloni.transactionledgerapp.dto.TransactionSummaryResponse;
+import com.ipiloni.transactionledgerapp.dto.TransactionSummaryResponse.CurrencyTotals;
 import com.ipiloni.transactionledgerapp.entity.Recipient;
 import com.ipiloni.transactionledgerapp.entity.Transaction;
 import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
@@ -226,7 +228,7 @@ class TransactionServiceTest {
         when(transactionRepository.findByUserIdAndCreatedAtBetween(eq(OWNER), any(), any(), any()))
                 .thenReturn(Page.empty());
 
-        service.list(OWNER, null, null, 2, 30, TransactionSort.AMOUNT_ASC);
+        service.list(OWNER, null, null, null, 2, 30, TransactionSort.AMOUNT_ASC);
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(transactionRepository).findByUserIdAndCreatedAtBetween(eq(OWNER),
@@ -246,7 +248,7 @@ class TransactionServiceTest {
         when(transactionRepository.findByUserIdAndCreatedAtBetween(eq(OWNER), eq(from), eq(to), any()))
                 .thenReturn(new PageImpl<>(List.of(transaction), PageRequest.of(0, 20), 1));
 
-        PageResponse<TransactionResponse> page = service.list(OWNER, from, to, 0, 20, TransactionSort.CREATED_AT_DESC);
+        PageResponse<TransactionResponse> page = service.list(OWNER, from, to, null, 0, 20, TransactionSort.CREATED_AT_DESC);
 
         assertThat(page.content()).extracting(TransactionResponse::id).containsExactly(transaction.getId());
         assertThat(page.totalElements()).isEqualTo(1);
@@ -258,11 +260,78 @@ class TransactionServiceTest {
     void listAcceptsEqualBoundsAndRejectsInvertedOnes() {
         Instant instant = Instant.parse("2026-01-01T00:00:00Z");
         when(transactionRepository.findByUserIdAndCreatedAtBetween(any(), any(), any(), any())).thenReturn(Page.empty());
-        service.list(OWNER, instant, instant, 0, 20, TransactionSort.CREATED_AT_DESC);
+        service.list(OWNER, instant, instant, null, 0, 20, TransactionSort.CREATED_AT_DESC);
 
-        assertThatThrownBy(() -> service.list(OWNER, instant.plusSeconds(1), instant, 0, 20,
+        assertThatThrownBy(() -> service.list(OWNER, instant.plusSeconds(1), instant, null, 0, 20,
                 TransactionSort.CREATED_AT_DESC))
                 .isInstanceOfSatisfying(ApiException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_DATE_RANGE));
+    }
+
+    @Test
+    void listFiltersByDirectionWhenAsked() {
+        when(transactionRepository.findByUserIdAndDirectionAndCreatedAtBetween(any(), any(), any(), any(), any()))
+                .thenReturn(Page.empty());
+
+        service.list(OWNER, null, null, TransactionDirection.CREDIT, 0, 20, TransactionSort.CREATED_AT_DESC);
+
+        verify(transactionRepository).findByUserIdAndDirectionAndCreatedAtBetween(eq(OWNER),
+                eq(TransactionDirection.CREDIT), eq(TransactionService.MIN_CREATED_AT),
+                eq(TransactionService.MAX_CREATED_AT), any());
+    }
+
+    @Test
+    void summaryMergesDirectionsPerCurrencyAtTheCurrencysScaleLargestFirst() {
+        when(transactionRepository.sumByCurrencyAndDirection(eq(OWNER), any(), any())).thenReturn(List.of(
+                totals("USD", TransactionDirection.DEBIT, "120.0000", 1),
+                totals("EUR", TransactionDirection.CREDIT, "2850.0000", 1),
+                totals("EUR", TransactionDirection.DEBIT, "542.2500", 3),
+                totals("JPY", TransactionDirection.CREDIT, "9800.0000", 2)));
+
+        TransactionSummaryResponse summary = service.summary(OWNER, null, null);
+
+        assertThat(summary.currencies()).extracting(CurrencyTotals::currency).containsExactly("JPY", "EUR", "USD");
+        CurrencyTotals eur = summary.currencies().get(1);
+        assertThat(eur.received()).isEqualByComparingTo("2850").hasToString("2850.00");
+        assertThat(eur.sent()).hasToString("542.25");
+        assertThat(eur.receivedCount()).isEqualTo(1);
+        assertThat(eur.sentCount()).isEqualTo(3);
+        CurrencyTotals usd = summary.currencies().get(2);
+        assertThat(usd.received()).hasToString("0.00");
+        assertThat(usd.receivedCount()).isZero();
+        assertThat(summary.currencies().get(0).sent()).hasToString("0");
+    }
+
+    @Test
+    void summaryRejectsAnInvertedRange() {
+        Instant instant = Instant.parse("2026-01-01T00:00:00Z");
+        assertThatThrownBy(() -> service.summary(OWNER, instant.plusSeconds(1), instant))
+                .isInstanceOfSatisfying(ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INVALID_DATE_RANGE));
+    }
+
+    private static TransactionRepository.Totals totals(String currency, TransactionDirection direction, String total,
+                                                       long count) {
+        return new TransactionRepository.Totals() {
+            @Override
+            public String getCurrency() {
+                return currency;
+            }
+
+            @Override
+            public TransactionDirection getDirection() {
+                return direction;
+            }
+
+            @Override
+            public BigDecimal getTotal() {
+                return new BigDecimal(total);
+            }
+
+            @Override
+            public long getCount() {
+                return count;
+            }
+        };
     }
 }
