@@ -9,6 +9,7 @@ import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
 import com.ipiloni.transactionledgerapp.security.JwtService;
 import com.ipiloni.transactionledgerapp.service.TransactionService;
 import com.ipiloni.transactionledgerapp.web.TransactionCsv;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -18,8 +19,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** Behavior of the transaction endpoints; the HTTP contract and its docs live in {@link TransactionApi}. */
@@ -51,15 +54,18 @@ public class TransactionController implements TransactionApi {
         return transactionService.list(JwtService.ownerId(jwt), from, to, direction, page, size, sort);
     }
 
+    /**
+     * Every row is read (and the size limit checked) before anything is written, so an error is still a
+     * JSON response. The CSV is then encoded straight into the response, never held whole in memory.
+     */
     @Override
-    public ResponseEntity<byte[]> export(Jwt jwt, Instant from, Instant to, TransactionDirection direction,
-                                         TransactionSort sort) {
-        byte[] csv = TransactionCsv.write(transactionService.export(JwtService.ownerId(jwt), from, to, direction, sort));
-        return ResponseEntity.ok()
-                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename("ledger-transactions.csv").build().toString())
-                .body(csv);
+    public void export(Jwt jwt, Instant from, Instant to, TransactionDirection direction, TransactionSort sort,
+                       HttpServletResponse response) throws IOException {
+        List<TransactionResponse> rows = transactionService.export(JwtService.ownerId(jwt), from, to, direction, sort);
+        response.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8).toString());
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename("ledger-transactions.csv").build().toString());
+        TransactionCsv.write(rows, response.getOutputStream());
     }
 
     @Override

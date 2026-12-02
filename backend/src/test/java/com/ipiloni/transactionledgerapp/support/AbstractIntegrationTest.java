@@ -13,8 +13,11 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -105,7 +108,10 @@ public abstract class AbstractIntegrationTest {
         return jsonMapper.readTree(actions.andReturn().getResponse().getContentAsString());
     }
 
-    /** Every error body has exactly code, statusCode, message and timestamp. */
+    /**
+     * Every error body has exactly code, statusCode, message and timestamp, plus {@code errors} when it is
+     * about specific fields: each entry is exactly a field and a message, and the message lists them all.
+     */
     protected static ResultMatcher errorBody(String code, int status) {
         return result -> {
             status().is(status).match(result);
@@ -113,7 +119,20 @@ public abstract class AbstractIntegrationTest {
             jsonPath("$.statusCode").value(status).match(result);
             jsonPath("$.message").isString().match(result);
             jsonPath("$.timestamp").isString().match(result);
-            jsonPath("$.length()").value(4).match(result);
+            JsonNode body = ERROR_READER.readTree(result.getResponse().getContentAsString());
+            JsonNode errors = body.get("errors");
+            assertThat(body.size()).isEqualTo(errors == null ? 4 : 5);
+            if (errors != null) {
+                assertThat(errors.isArray() && !errors.isEmpty()).isTrue();
+                List<String> texts = new ArrayList<>();
+                for (JsonNode error : errors) {
+                    assertThat(error.size()).isEqualTo(2);
+                    texts.add(error.get("field").asString() + ": " + error.get("message").asString());
+                }
+                assertThat(body.get("message").asString()).isEqualTo(String.join("; ", texts));
+            }
         };
     }
+
+    private static final JsonMapper ERROR_READER = JsonMapper.builder().build();
 }

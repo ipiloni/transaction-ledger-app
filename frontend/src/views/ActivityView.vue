@@ -10,7 +10,7 @@ import TransactionFilters from '@/components/transactions/TransactionFilters.vue
 import TransactionTable from '@/components/transactions/TransactionTable.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
-import { PAGE_SIZES, useTransactions } from '@/composables/useTransactions'
+import { MAX_PAGE, PAGE_SIZES, useTransactions } from '@/composables/useTransactions'
 import { useNewTransaction } from '@/stores/newTransaction'
 import { dayStart, formatDate } from '@/utils/format'
 
@@ -78,6 +78,7 @@ watch(() => newTransaction.recorded, () => void reloadMarkingNew())
           :size="view.size"
           :total="total"
           :sizes="PAGE_SIZES"
+          :max-page="MAX_PAGE"
           @page="update({ page: $event })"
           @size="update({ size: $event })"
         />

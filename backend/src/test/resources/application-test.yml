@@ -6,6 +6,10 @@ spring:
     url: jdbc:postgresql://invalid-host-for-tests:5432/never
     username: test
     password: test
+  jpa:
+    properties:
+      # Lets tests see the SQL Hibernate actually runs (records only inside SqlCapture.during).
+      hibernate.session_factory.statement_inspector: com.ipiloni.transactionledgerapp.support.SqlCapture
 
 app:
   jwt:

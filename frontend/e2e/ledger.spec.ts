@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
  */
 
 const PASSWORD = 'harbour-lantern-7319'
-const DEMO = { email: 'ignacio.piloni@hotmail.com', password: 'Ledger-Demo-2026' }
+const DEMO = { email: 'alex.doe@example.com', password: 'Ledger-Demo-2026' }
 const uniqueEmail = (label: string) => `e2e-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`
 
 async function register(page: Page, email: string, password = PASSWORD, fullName = 'Ana Torres') {
@@ -201,7 +201,7 @@ test('changes the password, signs out, and guards private pages', async ({ page,
 
 test('the demo account is ready with recipients and a history', async ({ page }) => {
   await signIn(page, DEMO.email, DEMO.password)
-  await expect(page.getByRole('heading', { name: 'Hi, Ignacio' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hi, Alex' })).toBeVisible()
   await expect(page.getByText('Received from Acme Studio').filter({ visible: true }).first()).toBeVisible()
   // About six months of history: the totals card has money in and out to show.
   const flow = page.getByRole('region', { name: 'Money in and out' })

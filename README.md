@@ -38,7 +38,7 @@ No `.env` is needed: compose uses the values in `.env.example`. This is a demo a
 - OpenAPI spec: http://localhost:8080/v3/api-docs
 - Health: http://localhost:8080/actuator/health
 
-**Demo account.** On startup the backend creates a ready-made account (unless its email already exists), so the app can be tried without registering: **`ignacio.piloni@hotmail.com` / `Ledger-Demo-2026`**, with six saved recipients and about 50 transactions spread over the last six months (salary, rent, bills, groceries and a few one-offs in EUR, USD and GBP), enough to try the date filter, sorting, paging and the totals. It is created through the same services as any request, so it obeys every rule; the only shortcut is that each transaction is moved back to its date with an `UPDATE` right after it is recorded, since the API always stamps the current time. The account is created only when its email does not exist yet, so a volume made before this history was added keeps the old, shorter one: recreate it with `docker compose down -v` to get the new one. Turn it off with `DEMO_DATA_ENABLED=false`; change its password with `DEMO_USER_PASSWORD`.
+**Demo account.** On startup the backend creates a ready-made account (unless its email already exists), so the app can be tried without registering: **`alex.doe@example.com` / `Ledger-Demo-2026`** (a reserved example domain, so it can never belong to a real mailbox), with six saved recipients and about 50 transactions spread over the last six months (salary, rent, bills, groceries and a few one-offs in EUR, USD and GBP), enough to try the date filter, sorting, paging and the totals. It is created through the same services as any request, so it obeys every rule; the only shortcut is that each transaction is moved back to its date with an `UPDATE` right after it is recorded, since the API always stamps the current time. The account is created only when its email does not exist yet, so a volume made before this history was added keeps the old, shorter one: recreate it with `docker compose down -v` to get the new one. Turn it off with `DEMO_DATA_ENABLED=false`; change its password with `DEMO_USER_PASSWORD`.
 
 PostgreSQL keeps its data in the `ledger-pgdata` volume. It is only reachable from `127.0.0.1`. `docker compose down -v` removes the volume.
 
@@ -71,13 +71,14 @@ npm run dev        # http://localhost:5173
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite (489 tests) measures about 98.8% line and 95.5% branch coverage. It ran 3 times in a row with no failures.
+- `check` fails below **90% line / 85% branch** coverage.
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request: the backend tests and jar (and a check that the committed `openapi.yaml` still matches the code), the frontend typecheck, lint, tests and build, and `docker compose build`. Coverage thresholds and the Playwright suite run locally.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
 |---|---|
 | Unit (JUnit 5 + Mockito) | services, ownership assignment, idempotency branches, precision policy, JWT issue/validation, validators, error mapping, circuit breaker, rate limiter, request filters |
-| Database | schema, every constraint (PK, FK, unique, check), index definitions, the composite index used by the history query plan (`EXPLAIN`), numeric round-trips, rollback |
+| Database | schema, every constraint (PK, FK, unique, check), index definitions, the plans (`EXPLAIN`) of the SQL Hibernate really sends for every sort, with and without the direction filter, and of its page count; numeric round-trips, rollback |
 | API (MockMvc) | every edge case for amount, currency, IBAN, description, direction, pagination, dates and auth; the direction filter; the summary (per-currency sums, owner only, date range); the CSV export (every page, filters and order, owner only, formula-like text, the 10,000-row limit, JSON errors even when only CSV is accepted, cookie session); status codes and the uniform error body |
 | Rate limiting (own context, tiny budgets) | per-IP login limit even with the right password, forged tokens cut per IP before verification, one token over many IPs cut per user, other clients unaffected |
 | CORS and headers | allowed vs unknown origin (preflight and actual request), disallowed methods and headers, exposed headers, security headers on success and on every kind of error, HSTS only over HTTPS, Swagger UI unaffected by the API CSP |
@@ -101,8 +102,8 @@ npx playwright install chromium   # or PW_CHANNEL=chrome to use an installed Chr
 npm run test:e2e
 ```
 
-- Vitest (150 tests, about 95% line and 91% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table (the ascending / descending / normal sort cycle, day groups by date and currency groups by amount), every step of the new-transaction form (inline errors, server errors sent back to the right step, one idempotency key per payload), the amount field key by key (grouping, decimals, Backspace, paste, every limit and its message), recipients, the calendar (months, limits, keyboard), the received / sent filter, the money-in-and-out card (exact net, period switch), the password toggle, the input filters, the unavailable screen and its recovery, the CSV export (the request follows the filters, the file name, success and refusal messages, the download itself), the shell that stays mounted with its sliding tab indicator, and every screen flow.
-- Playwright (12 runs: 6 journeys × desktop and phone): register with a common password refused inline; record payments and income in EUR and JPY that appear without a reload; save a recipient on the way and reuse it; sort (ascending, descending, normal), filter by direction and by date in the calendar, and page; a third decimal refused with its message; change the password, sign out and hit a guarded route; the demo account with its six months of history and the money-in-and-out card; export to CSV, read the downloaded file (BOM, header, a formula kept as text, quoting) and export again with a filter; no screen scrolls sideways and phones get the bottom bar. It passed 3 times in a row.
+- Vitest: validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table (the ascending / descending / normal sort cycle, day groups by date and currency groups by amount), every step of the new-transaction form (inline errors, server errors sent back to the right step, one idempotency key per payload), the amount field key by key (grouping, decimals, Backspace, paste, every limit and its message), recipients, the calendar (months, limits, keyboard), the received / sent filter, the money-in-and-out card (exact net, period switch), the password toggle, the input filters, the unavailable screen and its recovery, the CSV export (the request follows the filters, the file name, success and refusal messages, the download itself), the shell that stays mounted with its sliding tab indicator, and every screen flow.
+- Playwright (every journey on a desktop and a phone viewport): register with a common password refused inline; record payments and income in EUR and JPY that appear without a reload; save a recipient on the way and reuse it; sort (ascending, descending, normal), filter by direction and by date in the calendar, and page; a third decimal refused with its message; change the password, sign out and hit a guarded route; the demo account with its six months of history and the money-in-and-out card; export to CSV, read the downloaded file (BOM, header, a formula kept as text, quoting) and export again with a filter; no screen scrolls sideways and phones get the bottom bar.
 
 ## API
 
@@ -172,7 +173,7 @@ date,direction,amount,signed_amount,currency,description,counterparty_iban,count
 
 - **Format:** RFC 4180 (comma, CRLF, quotes doubled), UTF-8 with a byte order mark so Excel keeps accents. Amounts keep the currency's decimals with a dot and are written from the `BigDecimal`, never a double; `signed_amount` makes a column you can simply sum. Dates are UTC instants, like the API.
 - **Formula injection (CWE-1236):** a description is free text, and a spreadsheet runs a cell starting with `=`, `+`, `-`, `@`, tab or CR. Those cells get a leading apostrophe (OWASP's advice), so `=HYPERLINK(…)` shows as text. Numbers the server writes itself are never touched.
-- **Complete or refused:** all batches are read in one `REPEATABLE READ` transaction, so a transaction recorded meanwhile cannot shift rows between batches. More than 10,000 matches return `422 EXPORT_TOO_LARGE` (narrow the dates) before anything is sent, and the file is built before the response starts, so a failure is a JSON error, never a cut-off file.
+- **Complete or refused, in one query:** a single statement reads at most 10,001 rows (one consistent snapshot, no count and no pages). A 10,001st row means more than 10,000 match: `422 EXPORT_TOO_LARGE` (narrow the dates), returned before anything is sent, so a failure is a JSON error, never a cut-off file. The CSV is then encoded straight into the response instead of being built as one string first.
 - **Security:** the same owner filter as the history (another user's rows can never appear), the same validation of every parameter, the session cookie or a Bearer token, `no-store` and `nosniff`. It is a read, so no CSRF token is needed, and `SameSite=Strict` keeps the cookie off cross-site requests. The per-user rate limit and the bulkhead cap how many exports run at once.
 - **In the app:** *Export CSV* sits at the end of the Activity filter bar, so it acts on what the filters show: same dates, direction and order. The file is named after them (`ledger-transactions-2026-06-01-to-2026-11-30-received.csv`). It is disabled when nothing matches, and a refusal comes back as a toast with the server's message.
 
@@ -193,10 +194,13 @@ Every error, whether it comes from validation, security, the servlet container, 
 ```json
 { "code": "VALIDATION_FAILED", "statusCode": 400,
   "message": "amount: must be greater than 0; currency: must be a supported ISO 4217 currency code",
+  "errors": [
+    { "field": "amount", "message": "must be greater than 0" },
+    { "field": "currency", "message": "must be a supported ISO 4217 currency code" } ],
   "timestamp": "2026-12-01T09:00:00Z" }
 ```
 
-Clients should branch on `code`. Messages are fixed or built from our own constraint texts. They never contain stack traces, SQL, class names or internal details. The `X-Request-Id` response header carries a correlation id that also appears on every server log line.
+`errors` lists every rejected field and appears only when the error is about specific fields (body validation, a bad query parameter or header, a wrong current password); `message` reads the same list as text. Clients should branch on `code` and take field messages from `errors`, never by parsing `message`. Messages are fixed or built from our own constraint texts. They never contain stack traces, SQL, class names or internal details. The `X-Request-Id` response header carries a correlation id that also appears on every server log line.
 
 | Code | Status | When |
 |---|---|---|
@@ -233,7 +237,7 @@ browser ──► nginx (frontend container, :3000)
               └── /api/*  ──► Spring Boot backend (:8080) ──► PostgreSQL 17
 ```
 
-nginx puts the app and the API on one origin, so the session cookie is first-party and no CORS is involved. It overwrites `X-Forwarded-For` with the real peer address and the backend trusts it only from private-network proxies (`SERVER_FORWARD_HEADERS_STRATEGY=native`), so per-IP rate limits still apply per client and a client cannot spoof its IP. This was checked with separate client containers.
+nginx puts the app and the API on one origin, so the session cookie is first-party and no CORS is involved. It overwrites `X-Forwarded-For` with the real peer address and the backend trusts it only from private-network proxies (`SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`), so per-IP rate limits still apply per client and a client cannot spoof its IP. This was checked with separate client containers.
 
 ```
 backend/src/main/java/com/ipiloni/transactionledgerapp
@@ -276,13 +280,13 @@ frontend/src
 
 - **Theming.** `theme.css` declares Tailwind 4 `@theme` tokens: white `#FFFFFF`, sky `#C6D7FF`, primary `#3C32F9` and near-black ink, with every other shade derived by `color-mix()`. Components only use these tokens, so changing a value there restyles the whole app. Motion durations live there too and drop to 0 under `prefers-reduced-motion`. Fonts (Geist, Geist Mono) are self-hosted.
 - **Navigation.** One shell (top bar, bottom bar, the new-transaction dialog) stays mounted for every signed-in screen; only the content changes, so the bars never blink. On desktop the top bar holds the brand, the screens (icon and label on one row) and the account menu; actions sit in the section they change ("New transaction" above the activity, "Add recipient" on Recipients). On phones and tablets a bottom tab bar holds the screens on either side of a round "New" button: an indicator slides to the active tab and the screens slide left or right like a pager, following the tab order.
-- **Screens.** *Home*: money in and out over the last 30 days, 90 days or 12 months (received, sent and net per currency, with a bar splitting what moved), then the latest movements next to the saved and recent counterparties, each one tap away from a new transaction. *Activity*: the full statement. *Recipients*: saved counterparties, to add, remove (with an inline confirmation) or record with. *Account*: profile, password and sign-out.
+- **Screens.** *Home*: money in and out over the last 30 days, 90 days or 12 months (received, sent and net per currency, with a bar splitting what moved), then the latest movements next to the saved and recent counterparties, each one tap away from a new transaction. "Recent" comes from the last 20 transactions, read in the background (never delaying the recipients) and cached until a new transaction is recorded or another account signs in. *Activity*: the full statement. *Recipients*: saved counterparties, to add, remove (with an inline confirmation) or record with. *Account*: profile, password and sign-out.
 - **One table format.** Every table is `BaseTable`: sortable headers with `aria-sort` and an icon on every sortable column (a neutral up/down pair, or the active direction's arrow); each click sorts ascending, then descending, then back to the normal order (newest first), loading skeleton, empty and error states, a real `<table>` from `md` up and compact cards on phones (title and amount on one line, the rest labelled), with `BasePagination` where the list is paged.
 - **New transaction.** A three-step dialog (a bottom sheet on phones): the counterparty (search saved and recent ones, or type an IBAN, validated as it is typed, with an option to save it), then whether it was paid or received with the amount and currency. The amount is typed like in a banking app: thousands separators as you type, the decimals small and raised with their zeros shown, `.` or `,` jumping to them; a key past a limit (15 digits, or the currency's decimals) is explained under the field with a short shake instead of being silently ignored, then the description and a review. Server errors go back to the step they concern. One `Idempotency-Key` per payload: a retry of the same entry reuses it, a change gets a new one. After saving, every list refreshes without a page reload.
 - **Activity.** The date range is picked in the app's own calendar (weeks from Monday, the range shaded, days outside it disabled, full keyboard support), and *All / Received / Sent* narrows the list to one direction. Sorting, paging, the date range and the direction are server-side and live in the URL, so a reload or a shared link keeps them. When sorted by date, rows are grouped by day; when sorted by amount, by currency; each row says who the other party was ("Sent to Northside Lettings", "Received from Acme Studio").
 - **Exact amounts.** JSON numbers like `12345678901234.56` lose precision as JavaScript doubles, so the client reads `amount` as a string and sends the validated digits back unquoted.
 - **Input.** Every form validates as the backend does before sending. On top of that, text fields cannot grow past their limit and keystrokes that can never be valid are dropped as they are typed (only letters, digits and spaces in an IBAN; digits and one separator in an amount), so junk never reaches a request. Password fields have a show/hide button. The backend still checks everything: the browser is not a security boundary.
-- **Errors.** One client maps the uniform error body: `VALIDATION_FAILED` goes inline under the matching field, a 401 returns to sign-in with a "session expired" message, and other errors (403, 409, 422, 429 with `Retry-After`, 5xx, network) are shown where the action happened (in the form or the list) or as toasts. If the service is down when the app loads, the session cannot even be checked, so instead of guessing "signed out" the app shows an *unavailable* screen with the reason and *Try again*, which opens the screen that was asked for once the service answers. To see them on a running stack: stop the database (`docker compose stop postgres`) and open Activity from inside the app (503 in the list, with *Try again*) or reload the page (the unavailable screen); delete the `__Host-ledger_session` cookie in the browser's dev tools and navigate (401, back to sign-in); delete the `XSRF-TOKEN` cookie and save a recipient (403); save an IBAN that is already a recipient (409); sign in with a wrong password eleven times in a minute (429).
+- **Errors.** One client maps the uniform error body: every entry of its `errors` list goes inline under the matching field, a 401 returns to sign-in with a "session expired" message, and other errors (403, 409, 422, 429 with `Retry-After`, 5xx, network) are shown where the action happened (in the form or the list) or as toasts. If the service is down when the app loads, the session cannot even be checked, so instead of guessing "signed out" the app shows an *unavailable* screen with the reason and *Try again*, which opens the screen that was asked for once the service answers. To see them on a running stack: stop the database (`docker compose stop postgres`) and open Activity from inside the app (503 in the list, with *Try again*) or reload the page (the unavailable screen); delete the `__Host-ledger_session` cookie in the browser's dev tools and navigate (401, back to sign-in); delete the `XSRF-TOKEN` cookie and save a recipient (403); save an IBAN that is already a recipient (409); sign in with a wrong password eleven times in a minute (429).
 - **Contract.** `npm run gen:api` regenerates `src/api/schema.ts` from `openapi.yaml`, and the build fails if they drift apart.
 
 ## Security
@@ -310,7 +314,7 @@ frontend/src
   - Security headers on API responses:
     - `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
     - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (API paths only, so Swagger UI still works);
-    - `Strict-Transport-Security` over HTTPS. Behind a TLS-terminating proxy, enable `server.forward-headers-strategy` so requests are seen as secure.
+    - `Strict-Transport-Security` over HTTPS. Behind a TLS-terminating proxy, enable `server.request.header.forwarded.strategy` so requests are seen as secure.
   - Errors written before Spring Security runs (rate limits, oversized bodies, load shedding) set `nosniff` and `no-store` themselves.
   - Swagger, the API spec and `/actuator/health` are the only public endpoints besides auth.
 - **Logging:**
@@ -338,7 +342,9 @@ The database enforces the same rules again with `NOT NULL`, `CHECK` constraints 
 
 `from`/`to` filters must lie between `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59.999999Z` (PostgreSQL `timestamptz` range), otherwise `400 INVALID_PARAMETER`.
 
-**Indexing:** `ix_transactions_user_created (user_id, created_at DESC, id DESC)` matches the history query: `WHERE user_id = ? AND created_at BETWEEN ? AND ? ORDER BY created_at DESC, id DESC`. It covers the filter, the range scan and the full ordering, so no sort step is needed. A test verifies the plan with `EXPLAIN`. Sorting by amount orders on `signed_amount`, a column the database generates from `direction` and `amount` (so it can never disagree with them), with `ix_transactions_user_currency_signed (user_id, currency, signed_amount DESC, created_at DESC, id DESC)` in the same order.
+**Indexing:** `ix_transactions_user_created (user_id, created_at DESC, id DESC) INCLUDE (direction)` matches the history query: `WHERE user_id = ? AND created_at BETWEEN ? AND ? ORDER BY created_at DESC, id DESC`. It covers the filter, the range scan and the full ordering, so no sort step is needed, and with `direction` included the page count of a received/sent filter is an index-only scan too (it read the whole table before). A test captures the SQL Hibernate really sends for every sort and its count, and checks their plans with `EXPLAIN`.
+
+Sorting by amount orders on `signed_amount`, a column the database generates from `direction` and `amount` (so it can never disagree with them). It has no index of its own: the owner's rows in the range are found through the index above and sorted. Measured on 1.2 million rows with 200,000 for one user, an index on `(user_id, currency, signed_amount DESC, …)` took `amount,desc` from about 75 ms to 0.2 ms but did nothing for `amount,asc` (a mixed-direction order it cannot serve), while every insert paid to maintain it. Without it, both directions cost about the same as the page count that runs anyway, and for histories of ordinary size the difference is not measurable.
 
 ## Pagination: offset vs keyset
 
@@ -347,7 +353,9 @@ The API uses **offset pagination** (`page`/`size`) with deterministic ordering:
 - **Offset:** simple, allows jumping to any page and gives `totalElements`/`totalPages`, which a paginated table needs. The costs are that the database still walks the skipped rows (deep pages get slower) and that pages can shift if new rows arrive between requests. The count query adds a second round trip.
 - **Keyset/cursor** (`WHERE (created_at, id) < (:lastCreatedAt, :lastId)`): constant cost at any depth and stable under concurrent inserts. The trade-off is no random page access and no cheap total count.
 
-The page size is capped at 100 and the index already ends in `(created_at, id)`, so offset is the right default. A `cursor` parameter can be added later without schema changes if histories grow very large.
+Each page therefore runs two queries: the rows, and a `COUNT` for "1–20 of 1,234". The count is an index-only scan of the owner's range (about 20 ms for 200,000 rows of one user) and is skipped when the page itself shows it is the last one. Dropping it would mean dropping the total from the table.
+
+The page size is capped at 100 and `page` at 1,000, so no request can make the database walk more than 100,000 skipped rows; past that, narrowing the dates or reversing the sort reaches the rest. The index already ends in `(created_at, id)`, so offset is the right default. A `cursor` parameter can be added later without schema changes if histories grow very large.
 
 ## Resilience and limits
 
@@ -360,7 +368,7 @@ request ─► RequestIdFilter ─► RequestGuardFilter ─► LoadSheddingFilt
 ```
 
 - **Per-IP limits** (`RequestGuardFilter`) apply *before* the token is verified: 10 req/min on `/auth/*`, which protects BCrypt CPU and slows brute force, and 600 req/min on the rest of the API. A single source flooding forged tokens or junk is cut for the cost of a map lookup. Clients behind a shared NAT share this budget, so tune `RATE_LIMIT_IP_PER_MINUTE` for your audience.
-- **Load shedding** (`LoadSheddingFilter`): at most 64 API requests are processed at once. The excess gets `503 SERVICE_OVERLOADED` immediately, so admitted requests stay fast and memory stays bounded. Virtual threads are enabled, and without this cap they remove all backpressure: in the first load test every request queued for a database connection while holding its memory, and the JVM died of `OutOfMemoryError`.
+- **Load shedding** (`LoadSheddingFilter`): at most 64 API requests are processed at once. The excess gets `503 SERVICE_OVERLOADED` immediately, so admitted requests stay fast and memory stays bounded. Virtual threads are enabled, and without this cap they remove all backpressure: in the first load test every request queued for a database connection while holding its memory, and the JVM died of `OutOfMemoryError`. The bulkhead below does not replace it: it only bounds service calls, while token checks, JSON parsing and requests waiting for a bulkhead slot happen before it. Re-run with this filter removed and the bulkhead kept, the stress test below still ended in `OutOfMemoryError`, a container restart and failed recovery.
 - **Per-user limit** (`UserRateLimitFilter`): 120 req/min per authenticated user, which also covers a stolen token used from many IPs.
 - **Bulkhead** (Resilience4j, in `DatabaseCircuitBreakerAspect`): at most 10 concurrent service calls, the pool size, waiting at most 500 ms. Requests therefore never queue inside the connection pool, and overload is never mistaken for a database outage. Overload gets `SERVICE_OVERLOADED`, not an open circuit.
 - **Circuit breaker:**
@@ -445,10 +453,9 @@ The fixes were the in-flight limit, the bulkhead, the memory caps and lowering t
 | `MAX_IN_FLIGHT_REQUESTS` | `64` | API requests processed at once before load shedding |
 | `BULKHEAD_MAX_CONCURRENT_CALLS` / `BULKHEAD_MAX_WAIT` | `10` / `500ms` | Concurrent service calls and how long an extra one may wait |
 | `CB_FAILURE_RATE_THRESHOLD`, `CB_SLIDING_WINDOW_SIZE`, `CB_MINIMUM_NUMBER_OF_CALLS`, `CB_WAIT_IN_OPEN_STATE`, `CB_PERMITTED_CALLS_IN_HALF_OPEN` | `50`, `20`, `10`, `30s`, `3` | Circuit breaker |
-| `SERVER_MAX_CONNECTIONS` | `8192` | Open HTTP connections |
 | `SERVER_PORT` | `8080` | HTTP port |
 | `DEMO_DATA_ENABLED` / `DEMO_USER_PASSWORD` | `true` / `Ledger-Demo-2026` | Create the demo account on startup, and its password |
-| `SERVER_FORWARD_HEADERS_STRATEGY` | `none` | `native` behind a trusted proxy (set in compose): client IP and scheme come from `X-Forwarded-*` sent by private-network proxies only |
+| `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` | `none` | `web-server` behind a trusted proxy (set in compose): client IP and scheme come from `X-Forwarded-*` sent by private-network proxies only |
 
 Docker Compose reads an optional `.env` (see `.env.example`; every variable has a default): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `FRONTEND_PORT` (default `3000`), `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above. The frontend container is non-root nginx with a read-only filesystem, 64 MB of memory and half a CPU.
 
@@ -456,7 +463,7 @@ The `test` profile (`application-test.yml`) uses a test-only secret, and its dat
 
 ## Next steps
 
-- Keyset pagination (`cursor` parameter). A streamed CSV export (a database cursor written straight to the response) if exports past 10,000 rows are needed.
+- Keyset pagination (`cursor` parameter). A CSV export streamed from a database cursor if exports past 10,000 rows are needed.
 - Refresh tokens and a token denylist. Today, logout clears the cookie and a password change does not end other sessions: access tokens are short-lived but cannot be revoked before they expire.
 - Edge protection (CDN/WAF, gateway rate and connection limits) and distributed rate limiting (gateway or Redis) when running more than one instance.
 - Metrics for rejections and resilience state (Micrometer + Prometheus). Flood-prone rejections log at DEBUG, so metrics should be the way to watch attack volume.

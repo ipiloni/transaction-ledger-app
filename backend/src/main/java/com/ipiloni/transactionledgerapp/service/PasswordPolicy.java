@@ -24,13 +24,13 @@ final class PasswordPolicy {
     /** @param field the request field reported in the error message, e.g. "password" or "newPassword" */
     static void check(String field, String password, String email) {
         if (exceedsBcryptLimit(password)) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED,
-                    field + ": must be at most " + PasswordRules.MAX_UTF8_BYTES + " bytes in UTF-8");
+            throw ApiException.onField(ErrorCode.VALIDATION_FAILED, field,
+                    "must be at most " + PasswordRules.MAX_UTF8_BYTES + " bytes in UTF-8");
         }
         String emailName = email.substring(0, Math.max(0, email.indexOf('@')));
         if (emailName.length() >= MIN_EMAIL_NAME_LENGTH
                 && password.toLowerCase(Locale.ROOT).contains(emailName.toLowerCase(Locale.ROOT))) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, field + ": must not contain your email address");
+            throw ApiException.onField(ErrorCode.VALIDATION_FAILED, field, "must not contain your email address");
         }
     }
 

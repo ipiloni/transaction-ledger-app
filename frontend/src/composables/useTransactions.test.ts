@@ -9,6 +9,8 @@ describe('ledger view <-> URL', () => {
     expect(
       viewFromQuery({ page: '-3', size: '1000', sort: 'password,asc', from: 'yesterday', to: '2026-13', type: 'CREDIT' }),
     ).toEqual(DEFAULT_VIEW)
+    expect(viewFromQuery({ page: '1001' }).page).toBe(0) // deeper than the API serves
+    expect(viewFromQuery({ page: '1000' }).page).toBe(1000)
   })
 
   it('reads valid values', () => {

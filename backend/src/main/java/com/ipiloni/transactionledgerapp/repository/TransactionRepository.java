@@ -2,8 +2,10 @@ package com.ipiloni.transactionledgerapp.repository;
 
 import com.ipiloni.transactionledgerapp.entity.Transaction;
 import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -29,6 +31,12 @@ public interface TransactionRepository extends Repository<Transaction, UUID> {
     /** The same range scan, keeping only one direction (received or sent). */
     Page<Transaction> findByUserIdAndDirectionAndCreatedAtBetween(UUID userId, TransactionDirection direction,
                                                                   Instant from, Instant to, Pageable pageable);
+
+    /** The export: the same range scan, the first {@code limit} rows in one query (no count, no pages). */
+    List<Transaction> findByUserIdAndCreatedAtBetween(UUID userId, Instant from, Instant to, Sort sort, Limit limit);
+
+    List<Transaction> findByUserIdAndDirectionAndCreatedAtBetween(UUID userId, TransactionDirection direction,
+                                                                  Instant from, Instant to, Sort sort, Limit limit);
 
     /**
      * Totals per currency and direction in a range: one GROUP BY over the same index range scan, so

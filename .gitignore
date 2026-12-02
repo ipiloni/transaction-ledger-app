@@ -5,9 +5,6 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
-### Info ###
-docs/
-
 ### STS ###
 .apt_generated
 .classpath

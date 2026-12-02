@@ -35,9 +35,10 @@ CREATE TABLE IF NOT EXISTS transactions (
 
 -- History query: WHERE user_id = ? AND created_at BETWEEN ? AND ? ORDER BY created_at DESC, id DESC.
 -- Covers the owner filter, the range scan and the full ordering (including the tiebreaker),
--- and is also the index a future keyset-pagination query would use.
+-- and is also the index a future keyset-pagination query would use. INCLUDE (direction) lets the page
+-- count of a received/sent filter run as an index-only scan instead of reading the table.
 CREATE INDEX IF NOT EXISTS ix_transactions_user_created
-    ON transactions (user_id, created_at DESC, id DESC);
+    ON transactions (user_id, created_at DESC, id DESC) INCLUDE (direction);
 
 -- The amount as it moves the balance: positive when received, negative when sent. Derived by the
 -- database, so it can never disagree with direction and amount. Added with ALTER so that databases
@@ -45,9 +46,12 @@ CREATE INDEX IF NOT EXISTS ix_transactions_user_created
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS signed_amount NUMERIC(19,4)
     GENERATED ALWAYS AS (CASE WHEN direction = 'CREDIT' THEN amount ELSE -amount END) STORED;
 
--- Order by amount: amounts are only comparable within one currency, so the order is per currency.
-CREATE INDEX IF NOT EXISTS ix_transactions_user_currency_signed
-    ON transactions (user_id, currency, signed_amount DESC, created_at DESC, id DESC);
+-- Order by amount has no index of its own: it sorts the owner's rows in the range found through
+-- ix_transactions_user_created. Measured with 200,000 rows for one user: about 70 ms per page, the same
+-- order as the page count, and an index could only serve one of the two directions. Dropped from
+-- databases created before this decision.
+-- ponytail: sort cost grows with one user's history. Add (user_id, currency, signed_amount DESC, created_at DESC, id DESC) if single accounts reach that size.
+DROP INDEX IF EXISTS ix_transactions_user_currency_signed;
 
 -- One idempotency key per user; keys of different users never collide.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_transactions_user_idempotency_key

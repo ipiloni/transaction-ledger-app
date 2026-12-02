@@ -2,16 +2,17 @@
  * The only place that talks HTTP. Every call goes through `request` (JSON) or `requestFile` (downloads),
  * which:
  * - sends the session cookie (same origin) and, on writes, the CSRF token from the XSRF-TOKEN cookie;
- * - turns every failure into an ApiError carrying the backend's uniform error body;
- * - splits "field: message; field2: message" validation messages into per-field errors for forms;
+ * - turns every failure into an ApiError carrying the backend's uniform error body, with its `errors`
+ *   list as per-field messages for forms;
  * - keeps money exact (see `readJson`).
  */
+import type { components } from './schema'
 
 export const API_BASE = '/api/v1'
 const CSRF_COOKIE = 'XSRF-TOKEN'
 const CSRF_HEADER = 'X-XSRF-TOKEN'
-const FIELD = /^[A-Za-z][A-Za-z0-9_.]*$/
 
+type ErrorResponse = components['schemas']['ErrorResponse']
 export type FieldErrors = Record<string, string>
 
 export class ApiError extends Error {
@@ -119,7 +120,7 @@ const FRIENDLY: Record<string, string> = {
 
 async function toApiError(response: Response): Promise<ApiError> {
   const retryAfter = Number(response.headers.get('Retry-After')) || undefined
-  let body: { code?: string; message?: string } = {}
+  let body: Partial<ErrorResponse> = {}
   try {
     body = JSON.parse(await response.text())
   } catch {
@@ -127,19 +128,16 @@ async function toApiError(response: Response): Promise<ApiError> {
   }
   const code = body.code ?? 'UNKNOWN_ERROR'
   const message = FRIENDLY[code] ?? body.message ?? 'Something went wrong. Please try again.'
-  return new ApiError(code, response.status, message, fieldErrorsOf(message), retryAfter)
+  return new ApiError(code, response.status, message, fieldErrorsOf(body.errors), retryAfter)
 }
 
-/** "amount: must be greater than 0; currency: is invalid" → { amount: "...", currency: "..." }. */
-export function fieldErrorsOf(message: string): FieldErrors {
-  const errors: FieldErrors = {}
-  for (const part of message.split('; ')) {
-    const separator = part.indexOf(': ')
-    if (separator <= 0) continue
-    const field = part.slice(0, separator)
-    if (FIELD.test(field) && !(field in errors)) errors[field] = part.slice(separator + 2)
+/** The body's `errors` list → { amount: "must be greater than 0", ... }; the first message per field wins. */
+function fieldErrorsOf(errors: ErrorResponse['errors']): FieldErrors {
+  const byField: FieldErrors = {}
+  for (const { field, message } of errors ?? []) {
+    if (!(field in byField)) byField[field] = message
   }
-  return errors
+  return byField
 }
 
 function queryString(query: RequestOptions['query']): string {

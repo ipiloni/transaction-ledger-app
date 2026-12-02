@@ -78,6 +78,12 @@ describe('BasePagination', () => {
     expect(first.findAll('button').map((button) => button.attributes('disabled'))).toEqual(['', ''])
     expect(mount(BasePagination, { props: { page: 0, size: 20, total: 0, sizes: [20] } }).text()).toContain('0 results')
   })
+
+  it('stops at the deepest page the API serves even when more rows exist', () => {
+    const deepest = mount(BasePagination, { props: { page: 1000, size: 10, total: 50_000, sizes: [10], maxPage: 1000 } })
+    expect(deepest.text()).toContain('of 50,000')
+    expect(deepest.findAll('button')[1]!.attributes('disabled')).toBe('')
+  })
 })
 
 describe('TransactionFilters', () => {

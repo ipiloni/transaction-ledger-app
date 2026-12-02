@@ -7,8 +7,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import java.util.Locale;
-
 /**
  * Loads credentials by email for the login flow only. The principal name is the user's id, so the
  * issued token's subject is a stable, non-personal identifier rather than the email address.
@@ -22,9 +20,10 @@ public class LedgerUserDetailsService implements UserDetailsService {
         this.userRepository = userRepository;
     }
 
+    /** {@code email} arrives already trimmed and lower-cased by LoginRequest, the only caller's input. */
     @Override
     public UserDetails loadUserByUsername(String email) {
-        return userRepository.findByEmail(email.strip().toLowerCase(Locale.ROOT))
+        return userRepository.findByEmail(email)
                 .map(user -> User.withUsername(user.getId().toString())
                         .password(user.getPasswordHash())
                         .roles("USER")

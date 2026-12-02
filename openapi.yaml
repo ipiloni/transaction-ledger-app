@@ -1,6 +1,430 @@
-openapi: 3.0.1
+components:
+  schemas:
+    AuthResponse:
+      description: Signed access token
+      properties:
+        accessToken:
+          description: "JWT to send as 'Authorization: Bearer <token>'"
+          type: string
+        expiresIn:
+          description: Seconds until the token expires
+          example: 3600
+          format: int64
+          type: integer
+        tokenType:
+          example: Bearer
+          type: string
+      required:
+      - accessToken
+      - expiresIn
+      - tokenType
+      type: object
+    ChangePasswordRequest:
+      description: Password change for the authenticated user
+      properties:
+        currentPassword:
+          description: The password in use today
+          maxLength: 72
+          minLength: 0
+          type: string
+          writeOnly: true
+        newPassword:
+          description: "Same rules as registration: 12 to 72 characters (at most 72\
+            \ bytes in UTF-8) after Unicode NFKC normalization, not a common password,\
+            \ not containing the email, and different from the current one"
+          maxLength: 72
+          minLength: 12
+          pattern: "^\\P{Cc}*$"
+          type: string
+          writeOnly: true
+      required:
+      - currentPassword
+      - newPassword
+      type: object
+    CreateRecipientRequest:
+      description: Counterparty to save as a recipient
+      properties:
+        iban:
+          description: Spaces removed and upper-cased; validated like any counterparty
+            IBAN
+          example: GB82WEST12345698765432
+          maxLength: 34
+          minLength: 15
+          type: string
+        name:
+          description: Display name; Unicode NFC-normalized and trimmed
+          example: Northside Lettings
+          maxLength: 100
+          minLength: 0
+          pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
+          type: string
+      required:
+      - iban
+      - name
+      type: object
+    CreateTransactionRequest:
+      description: Transaction to record for the authenticated user
+      properties:
+        amount:
+          description: "Strictly positive amount. Up to 15 integer digits; decimals\
+            \ may not exceed the currency's minor units (EUR 2, JPY 0, KWD 3). Never\
+            \ rounded."
+          example: 1250.5
+          exclusiveMinimum: true
+          format: decimal
+          minimum: 0
+          type: number
+        counterpartyIban:
+          description: "Counterparty IBAN; spaces removed and upper-cased. Validated\
+            \ for country, length, format and checksum only, which does not prove\
+            \ the account exists"
+          example: DE89370400440532013000
+          maxLength: 34
+          minLength: 15
+          type: string
+        currency:
+          description: ISO 4217 code; trimmed and upper-cased
+          example: EUR
+          maxLength: 3
+          minLength: 3
+          type: string
+        description:
+          description: "Free text; Unicode NFC-normalized and trimmed. Letters, digits,\
+            \ punctuation, symbols and spaces only"
+          example: Monthly rent payment
+          maxLength: 255
+          minLength: 0
+          pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
+          type: string
+        direction:
+          description: "DEBIT for outgoing money, CREDIT for incoming money"
+          enum:
+          - DEBIT
+          - CREDIT
+          example: DEBIT
+          type: string
+      required:
+      - amount
+      - counterpartyIban
+      - currency
+      - description
+      - direction
+      type: object
+    CurrencyResponse:
+      description: A currency the ledger accepts
+      properties:
+        code:
+          description: ISO 4217 code
+          example: EUR
+          type: string
+        minorUnits:
+          description: Maximum decimal places an amount may have
+          example: 2
+          format: int32
+          type: integer
+      required:
+      - code
+      - minorUnits
+      type: object
+    CurrencyTotalsResponse:
+      description: Totals of one currency
+      properties:
+        currency:
+          example: EUR
+          type: string
+        received:
+          description: Sum of CREDIT amounts
+          example: 2850.0
+          format: decimal
+          type: number
+        receivedCount:
+          description: Number of CREDIT transactions
+          example: 1
+          format: int64
+          type: integer
+        sent:
+          description: Sum of DEBIT amounts
+          example: 1342.25
+          format: decimal
+          type: number
+        sentCount:
+          description: Number of DEBIT transactions
+          example: 6
+          format: int64
+          type: integer
+      required:
+      - currency
+      - received
+      - receivedCount
+      - sent
+      - sentCount
+      type: object
+    ErrorResponse:
+      description: Uniform error body returned by every failing request
+      properties:
+        code:
+          description: "Stable machine-readable error code. One of: VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE,\
+            \ UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED,\
+            \ TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED,\
+            \ EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE,\
+            \ UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED,\
+            \ EXPORT_TOO_LARGE, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE,\
+            \ INTERNAL_ERROR"
+          example: VALIDATION_FAILED
+          type: string
+        errors:
+          description: Every rejected field; present only when the error concerns
+            specific fields
+          items:
+            $ref: "#/components/schemas/FieldViolation"
+          type: array
+        message:
+          description: "Human-readable, client-safe description; for field errors,\
+            \ every entry of `errors` as \"field: message\" joined by \"; \""
+          example: "amount: must be greater than 0"
+          type: string
+        statusCode:
+          description: HTTP status code
+          example: 400
+          format: int32
+          type: integer
+        timestamp:
+          description: UTC time the error was produced
+          example: 2026-12-01T09:00:00Z
+          format: date-time
+          type: string
+      required:
+      - code
+      - message
+      - statusCode
+      - timestamp
+      type: object
+    FieldViolation:
+      description: One rejected field and the reason
+      properties:
+        field:
+          description: Request field name
+          example: amount
+          type: string
+        message:
+          description: Client-safe reason
+          example: must be greater than 0
+          type: string
+      required:
+      - field
+      - message
+      type: object
+    LoginRequest:
+      description: Login credentials
+      properties:
+        email:
+          example: jane.doe@example.com
+          maxLength: 254
+          minLength: 0
+          type: string
+        password:
+          example: correct-horse-battery-staple
+          maxLength: 72
+          minLength: 0
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - password
+      type: object
+    PageResponseTransactionResponse:
+      description: One page of results plus pagination metadata
+      properties:
+        content:
+          items:
+            $ref: "#/components/schemas/TransactionResponse"
+          type: array
+        first:
+          type: boolean
+        last:
+          type: boolean
+        page:
+          description: Zero-based page number
+          example: 0
+          format: int32
+          type: integer
+        size:
+          description: Requested page size
+          example: 20
+          format: int32
+          type: integer
+        totalElements:
+          example: 42
+          format: int64
+          type: integer
+        totalPages:
+          example: 3
+          format: int32
+          type: integer
+      required:
+      - content
+      - first
+      - last
+      - page
+      - size
+      - totalElements
+      - totalPages
+      type: object
+    RecipientResponse:
+      description: Saved payee
+      properties:
+        createdAt:
+          example: 2026-12-01T09:00:00Z
+          format: date-time
+          type: string
+        iban:
+          example: GB82WEST12345698765432
+          type: string
+        id:
+          example: 5b0e7c2a-4d1f-4a8e-9f3c-1a2b3c4d5e6f
+          format: uuid
+          type: string
+        name:
+          example: Northside Lettings
+          type: string
+      required:
+      - createdAt
+      - iban
+      - id
+      - name
+      type: object
+    RegisterRequest:
+      description: "New account: holder name and credentials"
+      properties:
+        email:
+          description: Trimmed and lower-cased; must be unique
+          example: jane.doe@example.com
+          maxLength: 254
+          minLength: 0
+          pattern: "^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}$"
+          type: string
+        fullName:
+          description: Account holder's name; Unicode NFC-normalized and trimmed
+          example: Jane Doe
+          maxLength: 100
+          minLength: 2
+          pattern: "^[\\p{L}][\\p{L}\\p{M}\\p{Zs}'.-]*$"
+          type: string
+        password:
+          description: "12 to 72 characters (and at most 72 bytes in UTF-8) after\
+            \ Unicode NFKC normalization, no control characters, not one of the most\
+            \ common passwords and not containing the email"
+          example: correct-horse-battery-staple
+          maxLength: 72
+          minLength: 12
+          pattern: "^\\P{Cc}*$"
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - fullName
+      - password
+      type: object
+    TransactionResponse:
+      description: Recorded transaction
+      properties:
+        amount:
+          example: 1250.5
+          format: decimal
+          type: number
+        counterpartyIban:
+          example: DE89370400440532013000
+          type: string
+        counterpartyName:
+          description: The saved recipient's name when the counterparty IBAN is one
+            of the user's recipients
+          example: Northside Lettings
+          nullable: true
+          type: string
+        createdAt:
+          example: 2026-12-01T09:00:00Z
+          format: date-time
+          type: string
+        currency:
+          example: EUR
+          type: string
+        description:
+          example: Monthly rent payment
+          type: string
+        direction:
+          enum:
+          - DEBIT
+          - CREDIT
+          example: DEBIT
+          type: string
+        id:
+          example: 3f1c2b0e-8a4d-4c1e-9b7a-2d5e6f708192
+          format: uuid
+          type: string
+      required:
+      - amount
+      - counterpartyIban
+      - counterpartyName
+      - createdAt
+      - currency
+      - description
+      - direction
+      - id
+      type: object
+    TransactionSummaryResponse:
+      description: "Totals received and sent in a period, per currency"
+      properties:
+        currencies:
+          items:
+            $ref: "#/components/schemas/CurrencyTotalsResponse"
+          type: array
+        from:
+          description: "Inclusive lower bound, or null when open"
+          example: 2026-12-01T00:00:00Z
+          format: date-time
+          nullable: true
+          type: string
+        to:
+          description: "Inclusive upper bound, or null when open"
+          example: 2026-12-31T23:59:59Z
+          format: date-time
+          nullable: true
+          type: string
+      required:
+      - currencies
+      - from
+      - to
+      type: object
+    UserResponse:
+      description: Authenticated user profile
+      properties:
+        createdAt:
+          example: 2026-12-01T09:00:00Z
+          format: date-time
+          type: string
+        email:
+          example: jane.doe@example.com
+          type: string
+        fullName:
+          example: Jane Doe
+          type: string
+        id:
+          example: 8d2f6c1a-1b3e-4f5a-9c7d-0e1f2a3b4c5d
+          format: uuid
+          type: string
+      required:
+      - createdAt
+      - email
+      - fullName
+      - id
+      type: object
+  securitySchemes:
+    bearerAuth:
+      bearerFormat: JWT
+      scheme: bearer
+      type: http
 info:
-  title: Transaction Ledger API
   description: |-
     Record and review financial transactions securely.
 
@@ -9,28 +433,875 @@ info:
     **Ownership:** every transaction belongs to the authenticated user. No endpoint accepts a user id; data of other users is never visible (foreign ids return 404).
 
     **Errors:** every error has the same body: `code`, `statusCode`, `message`, `timestamp`. Clients should branch on `code`. The `X-Request-Id` response header correlates a request with server logs.
+  title: Transaction Ledger API
   version: v1
-servers:
-- url: http://localhost
-  description: Generated server url
-tags:
-- name: Recipients
-  description: Counterparties saved by the authenticated user to record transactions
-    faster
-- name: Users
-  description: Authenticated user profile and password
-- name: Transactions
-  description: Record and review the authenticated user's transactions
-- name: Authentication
-  description: "Account registration, login and logout (public)"
-- name: Reference data
-  description: Values clients need to build valid requests
+openapi: 3.0.1
 paths:
-  /api/v1/users/me/password:
-    put:
+  /api/v1/auth/login:
+    post:
+      description: "Returns a signed HS256 access token for API clients (send it as\
+        \ 'Authorization: Bearer') and also sets it in an HttpOnly, Secure, SameSite=Strict\
+        \ session cookie for browsers, which never need to read it. Wrong email and\
+        \ wrong password produce the same response, so accounts cannot be enumerated.\
+        \ Rate limited per client IP."
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: Authenticated
+          headers:
+            Set-Cookie:
+              description: __Host-ledger_session=<token>; HttpOnly; Secure; SameSite=Strict;
+                Path=/
+              style: simple
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Invalid email or password (INVALID_CREDENTIALS)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      summary: Log in
+      tags:
+      - Authentication
+  /api/v1/auth/logout:
+    post:
+      description: "Deletes the session cookie. Tokens are stateless JWTs, so a token\
+        \ copied elsewhere stays valid until it expires."
+      operationId: logout
+      responses:
+        "204":
+          description: Session cookie cleared
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      summary: Log out
+      tags:
+      - Authentication
+  /api/v1/auth/register:
+    post:
+      description: "Email is trimmed and lower-cased and must be unique. Password:\
+        \ 12-72 characters (at most 72 bytes in UTF-8, the BCrypt limit), not one\
+        \ of the most common passwords and not containing the email. Passwords are\
+        \ stored as BCrypt hashes only."
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+          description: Account created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Email already registered (EMAIL_ALREADY_REGISTERED)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      summary: Register a new account
+      tags:
+      - Authentication
+  /api/v1/currencies:
+    get:
+      description: "The currencies a transaction may use, with the decimal places\
+        \ each one allows. Clients should use this list instead of hard-coding one,\
+        \ so both sides always agree."
+      operationId: list_2
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/CurrencyResponse"
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: List supported currencies
+      tags:
+      - Reference data
+  /api/v1/recipients:
+    get:
+      description: Sorted by name. At most 100 per user.
+      operationId: list_1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/RecipientResponse"
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: List saved recipients
+      tags:
+      - Recipients
+    post:
+      operationId: create_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRecipientRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipientResponse"
+          description: Saved
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: That IBAN is already saved (RECIPIENT_ALREADY_SAVED)
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: 100 recipients already saved (RECIPIENT_LIMIT_REACHED)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: Save a recipient
+      tags:
+      - Recipients
+  /api/v1/recipients/{id}:
+    delete:
+      description: Returns 404 both when the id does not exist and when it belongs
+        to another user.
+      operationId: delete
+      parameters:
+      - description: Recipient id
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Not found or not owned by the caller (RECIPIENT_NOT_FOUND)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: Delete a saved recipient
+      tags:
+      - Recipients
+  /api/v1/transactions:
+    get:
+      description: |-
+        Returns one page of the authenticated user's transactions, most recent first by default. Ordering always ends with the transaction id so pages are stable when timestamps are equal.
+
+        **Date filter:** `from` and `to` are ISO-8601 instants (`2026-01-01T00:00:00Z`; offsets such as `+02:00` are converted to UTC). Both bounds are **inclusive** and each is optional. `from` after `to` returns `400 INVALID_DATE_RANGE`. A page beyond the last one returns an empty `content`.
+
+        **Depth:** `page` goes up to 1,000. Deeper offsets make the database walk every skipped row; narrow the dates or reverse the sort to reach older or smaller entries.
+      operationId: list
+      parameters:
+      - description: "Zero-based page number, 0 to 1,000"
+        in: query
+        name: page
+        required: false
+        schema:
+          default: 0
+          maximum: 1000
+          minimum: 0
+          type: string
+      - description: "Page size, 1 to 100"
+        in: query
+        name: size
+        required: false
+        schema:
+          default: 20
+          maximum: 100
+          minimum: 1
+          type: string
+      - description: Inclusive lower bound (ISO-8601 instant)
+        example: 2026-01-01T00:00:00Z
+        in: query
+        name: from
+        required: false
+        schema:
+          format: date-time
+          type: string
+      - description: Inclusive upper bound (ISO-8601 instant)
+        example: 2026-01-31T23:59:59Z
+        in: query
+        name: to
+        required: false
+        schema:
+          format: date-time
+          type: string
+      - description: Only received (CREDIT) or only sent (DEBIT) transactions; both
+          when omitted
+        in: query
+        name: direction
+        required: false
+        schema:
+          enum:
+          - DEBIT
+          - CREDIT
+          type: string
+      - description: "Sort field and direction. `amount` orders by the signed amount\
+          \ (received positive, sent negative) within each currency, currencies alphabetically,\
+          \ since amounts in different currencies are not comparable without an exchange\
+          \ rate. Ties are broken newest first."
+        in: query
+        name: sort
+        required: false
+        schema:
+          default: "createdAt,desc"
+          enum:
+          - "createdAt,desc"
+          - "createdAt,asc"
+          - "amount,desc"
+          - "amount,asc"
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseTransactionResponse"
+          description: Page of transactions (possibly empty)
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: List transaction history
+      tags:
+      - Transactions
+    post:
+      description: |-
+        Records a transaction owned by the authenticated user; the owner can never be set by the client (unknown fields such as `userId` are rejected).
+
+        **Idempotency:** send an `Idempotency-Key` header (e.g. a UUID) to make retries safe. Retrying with the same key and payload returns the original transaction with `200` and `Idempotent-Replayed: true`; the same key with a different payload returns `422 IDEMPOTENCY_KEY_REUSED`. Keys are scoped per user.
+      operationId: create
+      parameters:
+      - description: "Optional client-generated key, 8-64 chars [A-Za-z0-9_-]"
+        example: 6f1d7c2e-3b4a-4f5e-8d9c-0a1b2c3d4e5f
+        in: header
+        name: Idempotency-Key
+        required: false
+        schema:
+          pattern: "^[A-Za-z0-9_-]{8,64}$"
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTransactionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+          description: Idempotent replay of a previously recorded transaction
+          headers:
+            Idempotent-Replayed:
+              description: Always 'true'
+              style: simple
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+          description: Transaction recorded
+          headers:
+            Location:
+              description: URL of the new transaction
+              style: simple
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Content-Type is not application/json (UNSUPPORTED_MEDIA_TYPE)
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Idempotency key reused with a different payload (IDEMPOTENCY_KEY_REUSED)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: Record a transaction
+      tags:
+      - Transactions
+  /api/v1/transactions/export:
+    get:
+      description: |-
+        Every transaction matching the same filters as the history (`from`, `to`, `direction`, `sort`), all pages at once, as a CSV file: UTF-8 with a byte order mark, comma separated, CRLF line ends and a header row (`date,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id`). Amounts keep the currency's decimals with a dot; dates are UTC instants. Free-text cells that a spreadsheet would run as a formula start with an apostrophe.
+
+        At most 10,000 rows: a larger result returns `422 EXPORT_TOO_LARGE` and no file, never a truncated one. Errors are JSON, as everywhere else.
+      operationId: export
+      parameters:
+      - description: Inclusive lower bound (ISO-8601 instant)
+        example: 2026-01-01T00:00:00Z
+        in: query
+        name: from
+        required: false
+        schema:
+          format: date-time
+          type: string
+      - description: Inclusive upper bound (ISO-8601 instant)
+        example: 2026-12-31T23:59:59Z
+        in: query
+        name: to
+        required: false
+        schema:
+          format: date-time
+          type: string
+      - description: Only received (CREDIT) or only sent (DEBIT) transactions; both
+          when omitted
+        in: query
+        name: direction
+        required: false
+        schema:
+          enum:
+          - DEBIT
+          - CREDIT
+          type: string
+      - description: "Sort field and direction. `amount` orders by the signed amount\
+          \ (received positive, sent negative) within each currency, currencies alphabetically,\
+          \ since amounts in different currencies are not comparable without an exchange\
+          \ rate. Ties are broken newest first."
+        in: query
+        name: sort
+        required: false
+        schema:
+          default: "createdAt,desc"
+          enum:
+          - "createdAt,desc"
+          - "createdAt,asc"
+          - "amount,desc"
+          - "amount,asc"
+          type: string
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                type: string
+          description: The CSV file
+          headers:
+            Content-Disposition:
+              description: attachment; filename="ledger-transactions.csv"
+              style: simple
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "More than 10,000 transactions match (EXPORT_TOO_LARGE)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: Export the history as CSV
+      tags:
+      - Transactions
+  /api/v1/transactions/summary:
+    get:
+      description: "Sums the authenticated user's CREDIT (received) and DEBIT (sent)\
+        \ amounts per currency, in the same optional, inclusive date range as the\
+        \ history. Amounts in different currencies are never added together. Currencies\
+        \ come largest volume first."
+      operationId: summary
+      parameters:
+      - description: Inclusive lower bound (ISO-8601 instant)
+        example: 2026-12-01T00:00:00Z
+        in: query
+        name: from
+        required: false
+        schema:
+          format: date-time
+          type: string
+      - description: Inclusive upper bound (ISO-8601 instant)
+        example: 2026-12-31T23:59:59Z
+        in: query
+        name: to
+        required: false
+        schema:
+          format: date-time
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionSummaryResponse"
+          description: Totals per currency (empty when nothing moved)
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: Totals received and sent
+      tags:
+      - Transactions
+  /api/v1/transactions/{id}:
+    get:
+      description: "Returns 404 both when the id does not exist and when it belongs\
+        \ to another user, so transaction ids cannot be probed."
+      operationId: get
+      parameters:
+      - description: Transaction id
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+          description: The transaction
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Not found or not owned by the caller (TRANSACTION_NOT_FOUND)
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: Get one transaction
+      tags:
+      - Transactions
+  /api/v1/users/me:
+    get:
+      operationId: me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      security:
+      - bearerAuth: []
+      summary: Get the authenticated user's profile
       tags:
       - Users
-      summary: Change the authenticated user's password
+  /api/v1/users/me/password:
+    put:
       description: "Requires the current password. The new one follows the registration\
         \ rules, must not be a common password or contain the email, and must differ\
         \ from the current one. Tokens issued before the change remain valid until\
@@ -46,1533 +1317,286 @@ paths:
         "204":
           description: Password changed
         "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Current password incorrect (CURRENT_PASSWORD_INCORRECT) or
             invalid new password (VALIDATION_FAILED)
+        "401":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+          description: "Missing, invalid or expired token (UNAUTHORIZED)"
         "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "500":
-          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
         "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
       security:
       - bearerAuth: []
-  /api/v1/transactions:
-    get:
-      tags:
-      - Transactions
-      summary: List transaction history
-      description: |-
-        Returns one page of the authenticated user's transactions, most recent first by default. Ordering always ends with the transaction id so pages are stable when timestamps are equal.
-
-        **Date filter:** `from` and `to` are ISO-8601 instants (`2026-01-01T00:00:00Z`; offsets such as `+02:00` are converted to UTC). Both bounds are **inclusive** and each is optional. `from` after `to` returns `400 INVALID_DATE_RANGE`. A page beyond the last one returns an empty `content`.
-      operationId: list
-      parameters:
-      - name: page
-        in: query
-        description: Zero-based page number
-        required: false
-        schema:
-          maximum: 1000000
-          minimum: 0
-          type: string
-          default: "0"
-      - name: size
-        in: query
-        description: "Page size, 1 to 100"
-        required: false
-        schema:
-          maximum: 100
-          minimum: 1
-          type: string
-          default: "20"
-      - name: from
-        in: query
-        description: Inclusive lower bound (ISO-8601 instant)
-        required: false
-        schema:
-          type: string
-          format: date-time
-        example: 2026-01-01T00:00:00Z
-      - name: to
-        in: query
-        description: Inclusive upper bound (ISO-8601 instant)
-        required: false
-        schema:
-          type: string
-          format: date-time
-        example: 2026-01-31T23:59:59Z
-      - name: direction
-        in: query
-        description: Only received (CREDIT) or only sent (DEBIT) transactions; both
-          when omitted
-        required: false
-        schema:
-          type: string
-          enum:
-          - DEBIT
-          - CREDIT
-      - name: sort
-        in: query
-        description: "Sort field and direction. `amount` orders by the signed amount\
-          \ (received positive, sent negative) within each currency, currencies alphabetically,\
-          \ since amounts in different currencies are not comparable without an exchange\
-          \ rate. Ties are broken newest first."
-        required: false
-        schema:
-          type: string
-          default: "createdAt,desc"
-          enum:
-          - "createdAt,desc"
-          - "createdAt,asc"
-          - "amount,desc"
-          - "amount,asc"
-      responses:
-        "200":
-          description: Page of transactions (possibly empty)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PageResponseTransactionResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-    post:
-      tags:
-      - Transactions
-      summary: Record a transaction
-      description: |-
-        Records a transaction owned by the authenticated user; the owner can never be set by the client (unknown fields such as `userId` are rejected).
-
-        **Idempotency:** send an `Idempotency-Key` header (e.g. a UUID) to make retries safe. Retrying with the same key and payload returns the original transaction with `200` and `Idempotent-Replayed: true`; the same key with a different payload returns `422 IDEMPOTENCY_KEY_REUSED`. Keys are scoped per user.
-      operationId: create
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        description: "Optional client-generated key, 8-64 chars [A-Za-z0-9_-]"
-        required: false
-        schema:
-          pattern: "^[A-Za-z0-9_-]{8,64}$"
-          type: string
-        example: 6f1d7c2e-3b4a-4f5e-8d9c-0a1b2c3d4e5f
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateTransactionRequest"
-        required: true
-      responses:
-        "201":
-          description: Transaction recorded
-          headers:
-            Location:
-              description: URL of the new transaction
-              style: simple
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TransactionResponse"
-        "200":
-          description: Idempotent replay of a previously recorded transaction
-          headers:
-            Idempotent-Replayed:
-              description: Always 'true'
-              style: simple
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TransactionResponse"
-        "415":
-          description: Content-Type is not application/json (UNSUPPORTED_MEDIA_TYPE)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          description: Idempotency key reused with a different payload (IDEMPOTENCY_KEY_REUSED)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-  /api/v1/recipients:
-    get:
-      tags:
-      - Recipients
-      summary: List saved recipients
-      description: Sorted by name. At most 100 per user.
-      operationId: list_1
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/RecipientResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-    post:
-      tags:
-      - Recipients
-      summary: Save a recipient
-      operationId: create_1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateRecipientRequest"
-        required: true
-      responses:
-        "201":
-          description: Saved
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RecipientResponse"
-        "409":
-          description: That IBAN is already saved (RECIPIENT_ALREADY_SAVED)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          description: 100 recipients already saved (RECIPIENT_LIMIT_REACHED)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-  /api/v1/auth/register:
-    post:
-      tags:
-      - Authentication
-      summary: Register a new account
-      description: "Email is trimmed and lower-cased and must be unique. Password:\
-        \ 12-72 characters (at most 72 bytes in UTF-8, the BCrypt limit), not one\
-        \ of the most common passwords and not containing the email. Passwords are\
-        \ stored as BCrypt hashes only."
-      operationId: register
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterRequest"
-        required: true
-      responses:
-        "201":
-          description: Account created
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UserResponse"
-        "409":
-          description: Email already registered (EMAIL_ALREADY_REGISTERED)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /api/v1/auth/logout:
-    post:
-      tags:
-      - Authentication
-      summary: Log out
-      description: "Deletes the session cookie. Tokens are stateless JWTs, so a token\
-        \ copied elsewhere stays valid until it expires."
-      operationId: logout
-      responses:
-        "204":
-          description: Session cookie cleared
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /api/v1/auth/login:
-    post:
-      tags:
-      - Authentication
-      summary: Log in
-      description: "Returns a signed HS256 access token for API clients (send it as\
-        \ 'Authorization: Bearer') and also sets it in an HttpOnly, Secure, SameSite=Strict\
-        \ session cookie for browsers, which never need to read it. Wrong email and\
-        \ wrong password produce the same response, so accounts cannot be enumerated.\
-        \ Rate limited per client IP."
-      operationId: login
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
-        required: true
-      responses:
-        "200":
-          description: Authenticated
-          headers:
-            Set-Cookie:
-              description: __Host-ledger_session=<token>; HttpOnly; Secure; SameSite=Strict;
-                Path=/
-              style: simple
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthResponse"
-        "401":
-          description: Invalid email or password (INVALID_CREDENTIALS)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /api/v1/users/me:
-    get:
+      summary: Change the authenticated user's password
       tags:
       - Users
-      summary: Get the authenticated user's profile
-      operationId: me
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UserResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-  /api/v1/transactions/{id}:
-    get:
-      tags:
-      - Transactions
-      summary: Get one transaction
-      description: "Returns 404 both when the id does not exist and when it belongs\
-        \ to another user, so transaction ids cannot be probed."
-      operationId: get
-      parameters:
-      - name: id
-        in: path
-        description: Transaction id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          description: The transaction
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TransactionResponse"
-        "404":
-          description: Not found or not owned by the caller (TRANSACTION_NOT_FOUND)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-  /api/v1/transactions/summary:
-    get:
-      tags:
-      - Transactions
-      summary: Totals received and sent
-      description: "Sums the authenticated user's CREDIT (received) and DEBIT (sent)\
-        \ amounts per currency, in the same optional, inclusive date range as the\
-        \ history. Amounts in different currencies are never added together. Currencies\
-        \ come largest volume first."
-      operationId: summary
-      parameters:
-      - name: from
-        in: query
-        description: Inclusive lower bound (ISO-8601 instant)
-        required: false
-        schema:
-          type: string
-          format: date-time
-        example: 2026-12-01T00:00:00Z
-      - name: to
-        in: query
-        description: Inclusive upper bound (ISO-8601 instant)
-        required: false
-        schema:
-          type: string
-          format: date-time
-        example: 2026-12-31T23:59:59Z
-      responses:
-        "200":
-          description: Totals per currency (empty when nothing moved)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TransactionSummaryResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-  /api/v1/transactions/export:
-    get:
-      tags:
-      - Transactions
-      summary: Export the history as CSV
-      description: |-
-        Every transaction matching the same filters as the history (`from`, `to`, `direction`, `sort`), all pages at once, as a CSV file: UTF-8 with a byte order mark, comma separated, CRLF line ends and a header row (`date,direction,amount,signed_amount,currency,description,counterparty_iban,counterparty_name,id`). Amounts keep the currency's decimals with a dot; dates are UTC instants. Free-text cells that a spreadsheet would run as a formula start with an apostrophe.
-
-        At most 10,000 rows: a larger result returns `422 EXPORT_TOO_LARGE` and no file, never a truncated one. Errors are JSON, as everywhere else.
-      operationId: export
-      parameters:
-      - name: from
-        in: query
-        description: Inclusive lower bound (ISO-8601 instant)
-        required: false
-        schema:
-          type: string
-          format: date-time
-        example: 2026-01-01T00:00:00Z
-      - name: to
-        in: query
-        description: Inclusive upper bound (ISO-8601 instant)
-        required: false
-        schema:
-          type: string
-          format: date-time
-        example: 2026-12-31T23:59:59Z
-      - name: direction
-        in: query
-        description: Only received (CREDIT) or only sent (DEBIT) transactions; both
-          when omitted
-        required: false
-        schema:
-          type: string
-          enum:
-          - DEBIT
-          - CREDIT
-      - name: sort
-        in: query
-        description: "Sort field and direction. `amount` orders by the signed amount\
-          \ (received positive, sent negative) within each currency, currencies alphabetically,\
-          \ since amounts in different currencies are not comparable without an exchange\
-          \ rate. Ties are broken newest first."
-        required: false
-        schema:
-          type: string
-          default: "createdAt,desc"
-          enum:
-          - "createdAt,desc"
-          - "createdAt,asc"
-          - "amount,desc"
-          - "amount,asc"
-      responses:
-        "200":
-          description: The CSV file
-          headers:
-            Content-Disposition:
-              description: attachment; filename="ledger-transactions.csv"
-              style: simple
-          content:
-            text/csv:
-              schema:
-                type: string
-        "422":
-          description: "More than 10,000 transactions match (EXPORT_TOO_LARGE)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-  /api/v1/currencies:
-    get:
-      tags:
-      - Reference data
-      summary: List supported currencies
-      description: "The currencies a transaction may use, with the decimal places\
-        \ each one allows. Clients should use this list instead of hard-coding one,\
-        \ so both sides always agree."
-      operationId: list_2
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/CurrencyResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
-  /api/v1/recipients/{id}:
-    delete:
-      tags:
-      - Recipients
-      summary: Delete a saved recipient
-      description: Returns 404 both when the id does not exist and when it belongs
-        to another user.
-      operationId: delete
-      parameters:
-      - name: id
-        in: path
-        description: Recipient id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: Deleted
-        "404":
-          description: Not found or not owned by the caller (RECIPIENT_NOT_FOUND)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: "Missing, invalid or expired token (UNAUTHORIZED)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-      security:
-      - bearerAuth: []
   /error:
-    get:
-      tags:
-      - fallback-error-controller
-      operationId: error
-      responses:
-        "200":
-          description: OK
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-    put:
-      tags:
-      - fallback-error-controller
-      operationId: error_2
-      responses:
-        "200":
-          description: OK
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-    post:
-      tags:
-      - fallback-error-controller
-      operationId: error_1
-      responses:
-        "200":
-          description: OK
-        "400":
-          description: "Validation failed or malformed request (VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Unexpected error (INTERNAL_ERROR)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
-            see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
     delete:
-      tags:
-      - fallback-error-controller
       operationId: error_3
       responses:
         "200":
           description: OK
         "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "500":
-          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
         "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-    options:
       tags:
       - fallback-error-controller
-      operationId: error_6
+    get:
+      operationId: error
       responses:
         "200":
           description: OK
         "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "500":
-          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
         "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-    head:
       tags:
       - fallback-error-controller
+    head:
       operationId: error_5
       responses:
         "200":
           description: OK
         "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "500":
-          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
         "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
+      tags:
+      - fallback-error-controller
+    options:
+      operationId: error_6
+      responses:
+        "200":
+          description: OK
+        "400":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-    patch:
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
       tags:
       - fallback-error-controller
+    patch:
       operationId: error_4
       responses:
         "200":
           description: OK
         "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: "Validation failed or malformed request (VALIDATION_FAILED,\
             \ MALFORMED_REQUEST, INVALID_PARAMETER)"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
         "500":
-          description: Unexpected error (INTERNAL_ERROR)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
         "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
           description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
             see Retry-After
+      tags:
+      - fallback-error-controller
+    post:
+      operationId: error_1
+      responses:
+        "200":
+          description: OK
+        "400":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-components:
-  schemas:
-    ChangePasswordRequest:
-      required:
-      - currentPassword
-      - newPassword
-      type: object
-      properties:
-        currentPassword:
-          maxLength: 72
-          minLength: 0
-          type: string
-          description: The password in use today
-          writeOnly: true
-        newPassword:
-          maxLength: 72
-          minLength: 12
-          pattern: "^\\P{Cc}*$"
-          type: string
-          description: "Same rules as registration: 12 to 72 characters (at most 72\
-            \ bytes in UTF-8) after Unicode NFKC normalization, not a common password,\
-            \ not containing the email, and different from the current one"
-          writeOnly: true
-      description: Password change for the authenticated user
-    CreateTransactionRequest:
-      required:
-      - amount
-      - counterpartyIban
-      - currency
-      - description
-      - direction
-      type: object
-      properties:
-        direction:
-          type: string
-          description: "DEBIT for outgoing money, CREDIT for incoming money"
-          example: DEBIT
-          enum:
-          - DEBIT
-          - CREDIT
-        amount:
-          minimum: 0
-          exclusiveMinimum: true
-          type: number
-          description: "Strictly positive amount. Up to 15 integer digits; decimals\
-            \ may not exceed the currency's minor units (EUR 2, JPY 0, KWD 3). Never\
-            \ rounded."
-          format: decimal
-          example: 1250.5
-        currency:
-          maxLength: 3
-          minLength: 3
-          type: string
-          description: ISO 4217 code; trimmed and upper-cased
-          example: EUR
-        description:
-          maxLength: 255
-          minLength: 0
-          pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
-          type: string
-          description: "Free text; Unicode NFC-normalized and trimmed. Letters, digits,\
-            \ punctuation, symbols and spaces only"
-          example: Monthly rent payment
-        counterpartyIban:
-          maxLength: 34
-          minLength: 15
-          type: string
-          description: "Counterparty IBAN; spaces removed and upper-cased. Validated\
-            \ for country, length, format and checksum only, which does not prove\
-            \ the account exists"
-          example: DE89370400440532013000
-      description: Transaction to record for the authenticated user
-    TransactionResponse:
-      required:
-      - amount
-      - counterpartyIban
-      - counterpartyName
-      - createdAt
-      - currency
-      - description
-      - direction
-      - id
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          example: 3f1c2b0e-8a4d-4c1e-9b7a-2d5e6f708192
-        direction:
-          type: string
-          example: DEBIT
-          enum:
-          - DEBIT
-          - CREDIT
-        amount:
-          type: number
-          format: decimal
-          example: 1250.5
-        currency:
-          type: string
-          example: EUR
-        description:
-          type: string
-          example: Monthly rent payment
-        counterpartyIban:
-          type: string
-          example: DE89370400440532013000
-        counterpartyName:
-          type: string
-          description: The saved recipient's name when the counterparty IBAN is one
-            of the user's recipients
-          nullable: true
-          example: Northside Lettings
-        createdAt:
-          type: string
-          format: date-time
-          example: 2026-12-01T09:00:00Z
-      description: Recorded transaction
-    CreateRecipientRequest:
-      required:
-      - iban
-      - name
-      type: object
-      properties:
-        name:
-          maxLength: 100
-          minLength: 0
-          pattern: "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S}\\p{Zs}]*$"
-          type: string
-          description: Display name; Unicode NFC-normalized and trimmed
-          example: Northside Lettings
-        iban:
-          maxLength: 34
-          minLength: 15
-          type: string
-          description: Spaces removed and upper-cased; validated like any counterparty
-            IBAN
-          example: GB82WEST12345698765432
-      description: Counterparty to save as a recipient
-    RecipientResponse:
-      required:
-      - createdAt
-      - iban
-      - id
-      - name
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          example: 5b0e7c2a-4d1f-4a8e-9f3c-1a2b3c4d5e6f
-        name:
-          type: string
-          example: Northside Lettings
-        iban:
-          type: string
-          example: GB82WEST12345698765432
-        createdAt:
-          type: string
-          format: date-time
-          example: 2026-12-01T09:00:00Z
-      description: Saved payee
-    RegisterRequest:
-      required:
-      - email
-      - fullName
-      - password
-      type: object
-      properties:
-        fullName:
-          maxLength: 100
-          minLength: 2
-          pattern: "^[\\p{L}][\\p{L}\\p{M}\\p{Zs}'.-]*$"
-          type: string
-          description: Account holder's name; Unicode NFC-normalized and trimmed
-          example: Jane Doe
-        email:
-          maxLength: 254
-          minLength: 0
-          pattern: "^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,63}$"
-          type: string
-          description: Trimmed and lower-cased; must be unique
-          example: jane.doe@example.com
-        password:
-          maxLength: 72
-          minLength: 12
-          pattern: "^\\P{Cc}*$"
-          type: string
-          description: "12 to 72 characters (and at most 72 bytes in UTF-8) after\
-            \ Unicode NFKC normalization, no control characters, not one of the most\
-            \ common passwords and not containing the email"
-          writeOnly: true
-          example: correct-horse-battery-staple
-      description: "New account: holder name and credentials"
-    UserResponse:
-      required:
-      - createdAt
-      - email
-      - fullName
-      - id
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          example: 8d2f6c1a-1b3e-4f5a-9c7d-0e1f2a3b4c5d
-        fullName:
-          type: string
-          example: Jane Doe
-        email:
-          type: string
-          example: jane.doe@example.com
-        createdAt:
-          type: string
-          format: date-time
-          example: 2026-12-01T09:00:00Z
-      description: Authenticated user profile
-    LoginRequest:
-      required:
-      - email
-      - password
-      type: object
-      properties:
-        email:
-          maxLength: 254
-          minLength: 0
-          type: string
-          example: jane.doe@example.com
-        password:
-          maxLength: 72
-          minLength: 0
-          type: string
-          writeOnly: true
-          example: correct-horse-battery-staple
-      description: Login credentials
-    AuthResponse:
-      required:
-      - accessToken
-      - expiresIn
-      - tokenType
-      type: object
-      properties:
-        accessToken:
-          type: string
-          description: "JWT to send as 'Authorization: Bearer <token>'"
-        tokenType:
-          type: string
-          example: Bearer
-        expiresIn:
-          type: integer
-          description: Seconds until the token expires
-          format: int64
-          example: 3600
-      description: Signed access token
-    PageResponseTransactionResponse:
-      required:
-      - content
-      - first
-      - last
-      - page
-      - size
-      - totalElements
-      - totalPages
-      type: object
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/TransactionResponse"
-        page:
-          type: integer
-          description: Zero-based page number
-          format: int32
-          example: 0
-        size:
-          type: integer
-          description: Requested page size
-          format: int32
-          example: 20
-        totalElements:
-          type: integer
-          format: int64
-          example: 42
-        totalPages:
-          type: integer
-          format: int32
-          example: 3
-        first:
-          type: boolean
-        last:
-          type: boolean
-      description: One page of results plus pagination metadata
-    CurrencyTotalsResponse:
-      required:
-      - currency
-      - received
-      - receivedCount
-      - sent
-      - sentCount
-      type: object
-      properties:
-        currency:
-          type: string
-          example: EUR
-        received:
-          type: number
-          description: Sum of CREDIT amounts
-          format: decimal
-          example: 2850.0
-        sent:
-          type: number
-          description: Sum of DEBIT amounts
-          format: decimal
-          example: 1342.25
-        receivedCount:
-          type: integer
-          description: Number of CREDIT transactions
-          format: int64
-          example: 1
-        sentCount:
-          type: integer
-          description: Number of DEBIT transactions
-          format: int64
-          example: 6
-      description: Totals of one currency
-    TransactionSummaryResponse:
-      required:
-      - currencies
-      - from
-      - to
-      type: object
-      properties:
-        from:
-          type: string
-          description: "Inclusive lower bound, or null when open"
-          format: date-time
-          nullable: true
-          example: 2026-12-01T00:00:00Z
-        to:
-          type: string
-          description: "Inclusive upper bound, or null when open"
-          format: date-time
-          nullable: true
-          example: 2026-12-31T23:59:59Z
-        currencies:
-          type: array
-          items:
-            $ref: "#/components/schemas/CurrencyTotalsResponse"
-      description: "Totals received and sent in a period, per currency"
-    CurrencyResponse:
-      required:
-      - code
-      - minorUnits
-      type: object
-      properties:
-        code:
-          type: string
-          description: ISO 4217 code
-          example: EUR
-        minorUnits:
-          type: integer
-          description: Maximum decimal places an amount may have
-          format: int32
-          example: 2
-      description: A currency the ledger accepts
-    ErrorResponse:
-      required:
-      - code
-      - message
-      - statusCode
-      - timestamp
-      type: object
-      properties:
-        code:
-          type: string
-          description: "Stable machine-readable error code. One of: VALIDATION_FAILED,\
-            \ MALFORMED_REQUEST, INVALID_PARAMETER, CURRENT_PASSWORD_INCORRECT, INVALID_DATE_RANGE,\
-            \ UNAUTHORIZED, INVALID_CREDENTIALS, FORBIDDEN, CSRF_TOKEN_INVALID, CORS_ORIGIN_NOT_ALLOWED,\
-            \ TRANSACTION_NOT_FOUND, RECIPIENT_NOT_FOUND, RESOURCE_NOT_FOUND, METHOD_NOT_ALLOWED,\
-            \ EMAIL_ALREADY_REGISTERED, RECIPIENT_ALREADY_SAVED, PAYLOAD_TOO_LARGE,\
-            \ UNSUPPORTED_MEDIA_TYPE, NOT_ACCEPTABLE, IDEMPOTENCY_KEY_REUSED, RECIPIENT_LIMIT_REACHED,\
-            \ EXPORT_TOO_LARGE, TOO_MANY_REQUESTS, SERVICE_OVERLOADED, SERVICE_UNAVAILABLE,\
-            \ INTERNAL_ERROR"
-          example: VALIDATION_FAILED
-        statusCode:
-          type: integer
-          description: HTTP status code
-          format: int32
-          example: 400
-        message:
-          type: string
-          description: "Human-readable, client-safe description"
-          example: "amount: must be greater than 0"
-        timestamp:
-          type: string
-          description: UTC time the error was produced
-          format: date-time
-          example: 2026-12-01T09:00:00Z
-      description: Uniform error body returned by every failing request
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      tags:
+      - fallback-error-controller
+    put:
+      operationId: error_2
+      responses:
+        "200":
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "Validation failed or malformed request (VALIDATION_FAILED,\
+            \ MALFORMED_REQUEST, INVALID_PARAMETER)"
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Unexpected error (INTERNAL_ERROR)
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Database unavailable or circuit open (SERVICE_UNAVAILABLE);
+            see Retry-After
+      tags:
+      - fallback-error-controller
+servers:
+- description: Generated server url
+  url: http://localhost
+tags:
+- description: Counterparties saved by the authenticated user to record transactions
+    faster
+  name: Recipients
+- description: Authenticated user profile and password
+  name: Users
+- description: Record and review the authenticated user's transactions
+  name: Transactions
+- description: "Account registration, login and logout (public)"
+  name: Authentication
+- description: Values clients need to build valid requests
+  name: Reference data
