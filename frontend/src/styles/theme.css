@@ -135,6 +135,11 @@
   opacity: 0;
   background-color: var(--color-tint);
 }
+/* A row leaving (a new sort or page) disappears at once: Vue keeps it in the DOM for two frames to
+   look for a leave transition, and meanwhile the incoming rows would double the table's height. */
+.row-leave-active {
+  display: none;
+}
 
 /* Multi-step flows: the next step slides in from the side it comes from. */
 .step-forward-enter-active,
