@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
  * Activity: the full statement. Its question: "What moved in my account in this period?"
- * The date filter, then the statement (sortable, paged, grouped by day); filters live in the URL.
+ * The filters (dates, direction) and the export of what they select, then the statement (sortable,
+ * paged, grouped by day); filters live in the URL, so the export always matches what is on screen.
  */
 import { computed, watch } from 'vue'
+import ExportButton from '@/components/transactions/ExportButton.vue'
 import TransactionFilters from '@/components/transactions/TransactionFilters.vue'
 import TransactionTable from '@/components/transactions/TransactionTable.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -55,7 +57,9 @@ watch(() => newTransaction.recorded, () => void reloadMarkingNew())
         :direction="view.direction"
         @apply="update($event)"
         @direction="update({ direction: $event })"
-      />
+      >
+        <ExportButton :view="view" :total="total" :loading="loading" />
+      </TransactionFilters>
     </div>
 
     <TransactionTable

@@ -1,5 +1,6 @@
 /**
- * The only place that talks HTTP. Every call goes through `request`, which:
+ * The only place that talks HTTP. Every call goes through `request` (JSON) or `requestFile` (downloads),
+ * which:
  * - sends the session cookie (same origin) and, on writes, the CSRF token from the XSRF-TOKEN cookie;
  * - turns every failure into an ApiError carrying the backend's uniform error body;
  * - splits "field: message; field2: message" validation messages into per-field errors for forms;
@@ -43,6 +44,23 @@ export interface RequestOptions {
 }
 
 export async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(method, path, options)
+  if (response.status === 204) return undefined as T
+  return readJson<T>(await response.text())
+}
+
+/**
+ * A file download (the CSV export): the body as a Blob. It goes through the same path as every call
+ * (session cookie, 401 handling), and a failure is still the backend's JSON error, because `Accept`
+ * also lists JSON.
+ */
+export async function requestFile(path: string, mediaType: string, query?: RequestOptions['query']): Promise<Blob> {
+  const response = await send('GET', path, { query, headers: { Accept: `${mediaType}, application/json` } })
+  return response.blob()
+}
+
+/** Sends the request; resolves with the response only when it succeeded, otherwise throws an ApiError. */
+async function send(method: string, path: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -69,8 +87,7 @@ export async function request<T>(method: string, path: string, options: RequestO
     if (error.status === 401 && !options.expectUnauthorized) onUnauthorized()
     throw error
   }
-  if (response.status === 204) return undefined as T
-  return readJson<T>(await response.text())
+  return response
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apiQuery, queryFromView, viewFromQuery, type LedgerView } from './useTransactions'
+import { apiQuery, exportFileName, queryFromView, viewFromQuery, type LedgerView } from './useTransactions'
 
 const DEFAULT_VIEW: LedgerView = { page: 0, size: 20, sort: 'createdAt,desc', from: '', to: '', direction: '' }
 
@@ -33,5 +33,15 @@ describe('ledger view <-> URL', () => {
     const plain = apiQuery(DEFAULT_VIEW)
     expect(plain.from).toBeUndefined()
     expect(plain.direction).toBeUndefined()
+  })
+
+  it('names the export after what it holds', () => {
+    const today = new Date(2026, 11, 2)
+    expect(exportFileName(DEFAULT_VIEW, today)).toBe('ledger-transactions-all-as-of-2026-12-02.csv')
+    expect(exportFileName({ ...DEFAULT_VIEW, from: '2026-06-01', to: '2026-11-30', direction: 'CREDIT' }, today)).toBe(
+      'ledger-transactions-2026-06-01-to-2026-11-30-received.csv',
+    )
+    expect(exportFileName({ ...DEFAULT_VIEW, from: '2026-06-01', direction: 'DEBIT' }, today)).toBe('ledger-transactions-from-2026-06-01-sent.csv')
+    expect(exportFileName({ ...DEFAULT_VIEW, to: '2026-11-30' }, today)).toBe('ledger-transactions-until-2026-11-30.csv')
   })
 })

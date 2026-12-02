@@ -8,12 +8,17 @@ import com.ipiloni.transactionledgerapp.dto.TransactionSummaryResponse;
 import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
 import com.ipiloni.transactionledgerapp.security.JwtService;
 import com.ipiloni.transactionledgerapp.service.TransactionService;
+import com.ipiloni.transactionledgerapp.web.TransactionCsv;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -44,6 +49,17 @@ public class TransactionController implements TransactionApi {
     public PageResponse<TransactionResponse> list(Jwt jwt, int page, int size, Instant from, Instant to,
                                                   TransactionDirection direction, TransactionSort sort) {
         return transactionService.list(JwtService.ownerId(jwt), from, to, direction, page, size, sort);
+    }
+
+    @Override
+    public ResponseEntity<byte[]> export(Jwt jwt, Instant from, Instant to, TransactionDirection direction,
+                                         TransactionSort sort) {
+        byte[] csv = TransactionCsv.write(transactionService.export(JwtService.ownerId(jwt), from, to, direction, sort));
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("ledger-transactions.csv").build().toString())
+                .body(csv);
     }
 
     @Override

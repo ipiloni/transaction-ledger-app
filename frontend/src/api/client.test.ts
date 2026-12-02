@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, fieldErrorsOf, jsonWithExactAmount, readJson, request, setUnauthorizedHandler } from './client'
+import { ApiError, fieldErrorsOf, jsonWithExactAmount, readJson, request, requestFile, setUnauthorizedHandler } from './client'
 
 function mockFetch(status: number, body = '', headers: Record<string, string> = {}) {
   const fetchMock = vi.fn().mockResolvedValue(new Response(status === 204 ? null : body, { status, headers }))
@@ -86,6 +86,27 @@ describe('request', () => {
     mockFetch(400, '{"code":"VALIDATION_FAILED","message":"amount: must be greater than 0"}')
     const validation = (await request('POST', '/transactions', { body: '{}' }).catch((e: unknown) => e)) as ApiError
     expect(validation.fieldErrors).toEqual({ amount: 'must be greater than 0' })
+  })
+
+  it('downloads a file, asking for JSON too so that a failure is still a readable error', async () => {
+    const csv = 'date,direction\r\nCREDIT\r\n'
+    const fetchMock = mockFetch(200, csv, { 'Content-Type': 'text/csv;charset=UTF-8' })
+    const file = await requestFile('/transactions/export', 'text/csv', { direction: 'CREDIT', from: undefined })
+    expect(await file.text()).toBe(csv)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/v1/transactions/export?direction=CREDIT')
+    expect(init.method).toBe('GET')
+    expect(init.headers.Accept).toBe('text/csv, application/json')
+    expect(init.headers['X-XSRF-TOKEN']).toBeUndefined()
+
+    mockFetch(422, '{"code":"EXPORT_TOO_LARGE","statusCode":422,"message":"Too many transactions to export at once"}')
+    await expect(requestFile('/transactions/export', 'text/csv')).rejects.toMatchObject({ code: 'EXPORT_TOO_LARGE', status: 422 })
+
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    mockFetch(401, '{"code":"UNAUTHORIZED","message":"Authentication is required"}')
+    await requestFile('/transactions/export', 'text/csv').catch(() => {})
+    expect(handler).toHaveBeenCalledTimes(1)
   })
 
   it('rewords a technical CSRF rejection for the user', async () => {

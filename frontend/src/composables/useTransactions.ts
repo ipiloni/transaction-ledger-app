@@ -64,6 +64,22 @@ export function apiQuery(view: LedgerView): TransactionQuery {
 }
 
 /**
+ * The CSV's file name says what it holds, so several exports never overwrite or get mixed up:
+ * ledger-transactions-2026-06-01-to-2026-11-30-received.csv, ledger-transactions-all-as-of-2026-12-02.csv.
+ * Only validated values go in (local days, a fixed direction word), so the name is always file-safe.
+ */
+export function exportFileName(view: LedgerView, today = new Date()): string {
+  const day = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  let range = `all-as-of-${day(today)}`
+  if (view.from && view.to) range = `${view.from}-to-${view.to}`
+  else if (view.from) range = `from-${view.from}`
+  else if (view.to) range = `until-${view.to}`
+  const direction = { '': '', CREDIT: '-received', DEBIT: '-sent' }[view.direction]
+  return `ledger-transactions-${range}${direction}.csv`
+}
+
+/**
  * The transaction history: filters, sort and page live in the URL (shareable, survive a reload, work
  * with back/forward); every change refetches from the server, which does the filtering and sorting.
  */

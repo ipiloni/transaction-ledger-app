@@ -32,6 +32,8 @@ public enum ErrorCode {
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "Requested response type is not supported", Level.DEBUG),
     IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key was already used with a different request", Level.WARN),
     RECIPIENT_LIMIT_REACHED(HttpStatus.UNPROCESSABLE_CONTENT, "You cannot save more recipients", Level.DEBUG),
+    EXPORT_TOO_LARGE(HttpStatus.UNPROCESSABLE_CONTENT,
+            "Too many transactions to export at once; narrow the dates or the direction", Level.DEBUG),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "Too many requests, retry later", Level.DEBUG),
     SERVICE_OVERLOADED(HttpStatus.SERVICE_UNAVAILABLE, "Service is busy, retry shortly", Level.DEBUG),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Service temporarily unavailable, retry later", Level.WARN),
