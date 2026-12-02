@@ -28,15 +28,29 @@ describe('auth store', () => {
     expect(me).toHaveBeenCalledTimes(1)
   })
 
-  it('treats 401 as signed out but surfaces other failures', async () => {
+  it('treats 401 as signed out, and any other failure as "unavailable" that a retry can clear', async () => {
     vi.spyOn(usersApi, 'me').mockRejectedValueOnce(new ApiError('UNAUTHORIZED', 401, 'x'))
     const auth = useAuth()
     await auth.ensureLoaded()
     expect(auth.isAuthenticated).toBe(false)
+    expect(auth.unavailable).toBe('')
 
     setActivePinia(createPinia())
-    vi.spyOn(usersApi, 'me').mockRejectedValueOnce(new ApiError('SERVICE_UNAVAILABLE', 503, 'x'))
-    await expect(useAuth().ensureLoaded()).rejects.toMatchObject({ status: 503 })
+    vi.spyOn(usersApi, 'me')
+      .mockRejectedValueOnce(new ApiError('SERVICE_UNAVAILABLE', 503, 'Service temporarily unavailable, retry later'))
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValue(jane)
+    const down = useAuth()
+    await expect(down.ensureLoaded()).resolves.toBeUndefined() // never breaks navigation
+    expect(down.unavailable).toBe('Service temporarily unavailable, retry later')
+    // While unknown, every navigation asks again (here it fails offline) and is let through: the app
+    // shows its retry screen instead of guessing "signed out".
+    expect(await authGuard(route({ requiresAuth: true }, '/activity'))).toBe(true)
+    expect(down.unavailable).toBe('Something went wrong. Please try again.')
+
+    expect(await down.retry()).toBe(true)
+    expect(down.unavailable).toBe('')
+    expect(down.isAuthenticated).toBe(true)
   })
 
   it('logs in, registers and logs out', async () => {

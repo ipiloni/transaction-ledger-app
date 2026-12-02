@@ -40,6 +40,9 @@ export function createAppRouter(): Router {
 export async function authGuard(to: RouteLocationNormalized) {
   const auth = useAuth()
   await auth.ensureLoaded()
+  // The service is down, so whether there is a session is unknown: stay on the address asked for, and
+  // let the app show its "unavailable" screen until a retry settles it (see App.vue).
+  if (auth.unavailable) return true
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }

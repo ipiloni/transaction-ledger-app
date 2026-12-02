@@ -636,4 +636,34 @@ describe('other screens', () => {
     expect(wrapper!.text()).toContain('Page not found')
     expect(document.title).toBe('Page not found · Ledger')
   })
+
+  it('says the service is unavailable when the session cannot be checked, and recovers on retry', async () => {
+    const me = vi
+      .spyOn(usersApi, 'me')
+      .mockRejectedValueOnce(new ApiError('SERVICE_UNAVAILABLE', 503, 'Service temporarily unavailable, retry later'))
+      .mockRejectedValueOnce(new ApiError('SERVICE_UNAVAILABLE', 503, 'Service temporarily unavailable, retry later'))
+      .mockResolvedValue(jane)
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent], 1))
+    const { router } = await openApp('/activity')
+
+    expect(wrapper!.text()).toContain('Ledger is unavailable right now')
+    expect(wrapper!.text()).toContain('Service temporarily unavailable, retry later')
+    expect(router.currentRoute.value.fullPath).toBe('/activity') // not bounced to login: the session is unknown
+
+    await click('Try again')
+    expect(wrapper!.text()).toContain('Still unavailable')
+    await click('Try again')
+    expect(me).toHaveBeenCalledTimes(3)
+    expect(wrapper!.text()).toContain('Flat rent') // the screen asked for opens, without a reload
+    expect(wrapper!.text()).not.toContain('Ledger is unavailable right now')
+  })
+
+  it('sends a visitor without a session to sign in after the service comes back', async () => {
+    vi.spyOn(usersApi, 'me')
+      .mockRejectedValueOnce(new ApiError('SERVICE_UNAVAILABLE', 503, 'down'))
+      .mockRejectedValue(new ApiError('UNAUTHORIZED', 401, 'Authentication is required'))
+    const { router } = await openApp('/activity')
+    await click('Try again')
+    expect(router.currentRoute.value.fullPath).toBe('/login?redirect=/activity')
+  })
 })

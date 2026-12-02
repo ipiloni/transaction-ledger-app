@@ -10,22 +10,43 @@ import type { User } from '@/api/types'
  */
 export const useAuth = defineStore('auth', () => {
   const user = ref<User | null>(null)
+  /**
+   * Set when the session could not be checked because the service is down (503, network): neither
+   * "signed in" nor "signed out" is known, so the app shows a retry screen instead of guessing.
+   */
+  const unavailable = ref('')
   let loaded: Promise<void> | null = null
 
   const isAuthenticated = computed(() => user.value !== null)
 
-  /** Resolves the session once per page load; later calls reuse the same answer. */
+  /**
+   * Resolves the session once per page load; later calls reuse the same answer. It never rejects: a
+   * 401 means signed out, and any other failure is kept in `unavailable` (and asked again on retry).
+   */
   function ensureLoaded(): Promise<void> {
     loaded ??= usersApi
       .me()
       .then((me) => {
         user.value = me
+        unavailable.value = ''
       })
       .catch((error: unknown) => {
         user.value = null
-        if (!(error instanceof ApiError) || error.status !== 401) throw error
+        if (error instanceof ApiError && error.status === 401) {
+          unavailable.value = ''
+          return
+        }
+        unavailable.value = error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'
+        loaded = null
       })
     return loaded
+  }
+
+  /** Asks again after the service was unavailable; true once the session is known. */
+  async function retry(): Promise<boolean> {
+    loaded = null
+    await ensureLoaded()
+    return unavailable.value === ''
   }
 
   async function login(email: string, password: string) {
@@ -54,5 +75,5 @@ export const useAuth = defineStore('auth', () => {
     loaded = Promise.resolve()
   }
 
-  return { user, isAuthenticated, ensureLoaded, login, register, logout, sessionExpired }
+  return { user, unavailable, isAuthenticated, ensureLoaded, retry, login, register, logout, sessionExpired }
 })
