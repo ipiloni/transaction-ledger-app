@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -98,7 +99,7 @@ class AccountApiIntegrationTest extends AbstractIntegrationTest {
         TestUser user = registerAndLogin("rules@example.com");
         changePassword(user, PASSWORD, next)
                 .andExpect(errorBody("VALIDATION_FAILED", 400))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("newPassword:")));
+                .andExpect(jsonPath("$.message").value(startsWith("newPassword:")));
         login(user.email(), PASSWORD).andExpect(status().isOk());
     }
 

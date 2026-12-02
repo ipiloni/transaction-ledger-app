@@ -29,6 +29,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -156,10 +157,6 @@ class AuthServiceTest {
 
         assertThat(userService.me(user.getId()).email()).isEqualTo("jane@example.com");
         assertCode(catchThrowable(() -> userService.me(ghost)), ErrorCode.UNAUTHORIZED);
-    }
-
-    private static Throwable catchThrowable(org.assertj.core.api.ThrowableAssert.ThrowingCallable callable) {
-        return org.assertj.core.api.Assertions.catchThrowable(callable);
     }
 
     @Test

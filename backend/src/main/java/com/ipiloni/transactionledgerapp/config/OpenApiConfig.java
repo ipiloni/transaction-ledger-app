@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
+
 @Configuration
 @OpenAPIDefinition(info = @Info(
         title = "Transaction Ledger API",
@@ -99,7 +101,7 @@ public class OpenApiConfig {
     }
 
     private static Content errorContent() {
-        return new Content().addMediaType(org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+        return new Content().addMediaType(APPLICATION_JSON_VALUE,
                 new MediaType().schema(new Schema<ErrorResponse>().$ref(ERROR_SCHEMA_REF)));
     }
 

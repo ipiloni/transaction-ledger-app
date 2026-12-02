@@ -6,6 +6,7 @@ import com.ipiloni.transactionledgerapp.support.TestProperties;
 import io.github.resilience4j.bulkhead.Bulkhead;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.aspectj.lang.ProceedingJoinPoint;
+import org.hibernate.TransactionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -53,7 +54,7 @@ class DatabaseCircuitBreakerAspectTest {
                 new TransactionSystemException("rollback failed"),
                 new JpaSystemException(new RuntimeException(new SQLTransientConnectionException("pool timeout"))),
                 new JpaSystemException(new RuntimeException(new SQLException("io", "08006"))),
-                new JpaSystemException(new org.hibernate.TransactionException("Unable to rollback")));
+                new JpaSystemException(new TransactionException("Unable to rollback")));
     }
 
     static Stream<Throwable> businessErrors() {
