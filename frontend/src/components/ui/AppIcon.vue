@@ -7,6 +7,7 @@
 export type IconName =
   | 'home' | 'activity' | 'send' | 'received' | 'recipients' | 'account' | 'plus' | 'copy' | 'check'
   | 'close' | 'chevron-left' | 'chevron-right' | 'search' | 'sign-out' | 'trash' | 'bank' | 'eye' | 'eye-off' | 'calendar'
+  | 'sort' | 'arrow-up' | 'arrow-down'
 
 const PATHS: Record<IconName, string> = {
   home: 'M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z',
@@ -30,6 +31,9 @@ const PATHS: Record<IconName, string> = {
   'eye-off':
     'M4 4l16 16M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16.6 16.6 0 0 1-2.9 3.7M6.6 6.6C4.1 8.3 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3-.4 4.3-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2',
   calendar: 'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4',
+  sort: 'm8 9 4-4 4 4M8 15l4 4 4-4',
+  'arrow-up': 'M12 19V5M6 11l6-6 6 6',
+  'arrow-down': 'M12 5v14M6 13l6 6 6-6',
 }
 
 withDefaults(defineProps<{ name: IconName; size?: number; strokeWidth?: number }>(), { size: 20, strokeWidth: 1.75 })

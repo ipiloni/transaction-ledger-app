@@ -77,7 +77,7 @@ async function signOut() {
           class="flex h-9 items-center gap-2.5 rounded-control px-2.5 hover:bg-hover"
         >
           <AppIcon name="account" :size="18" class="text-muted" />
-          Account and security
+          <span class="text-trim">Account and security</span>
         </RouterLink>
         <button
           type="button"
@@ -87,7 +87,7 @@ async function signOut() {
           @click="signOut"
         >
           <AppIcon name="sign-out" :size="18" class="text-muted" />
-          Sign out
+          <span class="text-trim">Sign out</span>
         </button>
       </div>
     </Transition>

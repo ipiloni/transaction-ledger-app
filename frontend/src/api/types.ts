@@ -33,4 +33,18 @@ export interface TransactionQuery {
   /** ISO-8601 instants, both inclusive. */
   from?: string
   to?: string
+  /** Only received (CREDIT) or only sent (DEBIT); both when absent. */
+  direction?: Direction
+}
+
+/** Totals of one currency in a period; amounts as exact decimal text like every amount. */
+export type CurrencyTotals = Omit<Required<Schemas['CurrencyTotalsResponse']>, 'received' | 'sent'> & {
+  received: string
+  sent: string
+}
+
+export interface TransactionSummary {
+  from: string | null
+  to: string | null
+  currencies: CurrencyTotals[]
 }

@@ -162,7 +162,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
       @click="open ? close() : show()"
     >
       <AppIcon name="calendar" :size="16" class="text-muted" />
-      <span :id="`${id}-value`" class="num" :class="display ? 'text-ink' : 'text-muted'">{{ display || placeholder }}</span>
+      <span :id="`${id}-value`" class="num text-trim" :class="display ? 'text-ink' : 'text-muted'">{{ display || placeholder }}</span>
     </button>
 
     <Transition name="rise">

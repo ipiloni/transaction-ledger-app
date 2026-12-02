@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import AmountStep from '@/components/record/AmountStep.vue'
 import TransactionFilters from '@/components/transactions/TransactionFilters.vue'
 import PasswordChecklist from '@/components/PasswordChecklist.vue'
 import BaseButton from './BaseButton.vue'
@@ -8,6 +9,8 @@ import BaseDialog from './BaseDialog.vue'
 import BaseInput from './BaseInput.vue'
 import BasePagination from './BasePagination.vue'
 import DatePicker from './DatePicker.vue'
+import { currenciesApi } from '@/api/endpoints'
+import { resetCurrencies } from '@/composables/useCurrencies'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -87,7 +90,7 @@ describe('TransactionFilters', () => {
   }
 
   it('applies a valid range and clears it', async () => {
-    const wrapper = mount(TransactionFilters, { props: { from: '', to: '' } })
+    const wrapper = mount(TransactionFilters, { props: { from: '', to: '', direction: '' } })
     await range(wrapper, '2026-01-01', '2026-01-31')
     await wrapper.find('form').trigger('submit')
     expect(wrapper.emitted('apply')).toEqual([[{ from: '2026-01-01', to: '2026-01-31' }]])
@@ -98,7 +101,7 @@ describe('TransactionFilters', () => {
   })
 
   it('refuses an inverted range', async () => {
-    const wrapper = mount(TransactionFilters, { props: { from: '', to: '' } })
+    const wrapper = mount(TransactionFilters, { props: { from: '', to: '', direction: '' } })
     await range(wrapper, '2026-02-01', '2026-01-01')
     await wrapper.find('form').trigger('submit')
     expect(wrapper.emitted('apply')).toBeUndefined()
@@ -209,6 +212,71 @@ describe('BaseInput', () => {
     const wrapper = mount(BaseInput, { props: { label: 'Email', modelValue: '' }, attrs: { type: 'email' } })
     expect(wrapper.find('button').exists()).toBe(false)
     expect(wrapper.find('input').attributes('type')).toBe('email')
+  })
+})
+
+describe('AmountStep', () => {
+  async function mountStep() {
+    resetCurrencies()
+    vi.spyOn(currenciesApi, 'list').mockResolvedValue([{ code: 'EUR', minorUnits: 2 }, { code: 'JPY', minorUnits: 0 }])
+    const wrapper = mount(AmountStep, {
+      props: { initial: { direction: 'DEBIT', amount: '', currency: 'EUR' } },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve))
+    return wrapper
+  }
+  /** What a keyboard sends: a cancelable beforeinput per key. */
+  async function press(wrapper: ReturnType<typeof mount>, data: string | null, inputType = 'insertText') {
+    const input = wrapper.find('input[inputmode="decimal"]').element as HTMLInputElement
+    input.dispatchEvent(new InputEvent('beforeinput', { data, inputType, cancelable: true, bubbles: true }))
+    await nextTick()
+  }
+  const figure = (wrapper: ReturnType<typeof mount>) => wrapper.find('[aria-hidden="true"].num').text().replace(/\s+/g, '')
+
+  it('groups thousands, raises the decimals and jumps to them on "." or ","', async () => {
+    const wrapper = await mountStep()
+    expect(figure(wrapper)).toBe('0.00')
+    for (const key of '1234567') await press(wrapper, key)
+    expect(figure(wrapper)).toBe('1,234,567.00')
+    await press(wrapper, ',')
+    await press(wrapper, '5')
+    expect(figure(wrapper)).toBe('1,234,567.50')
+    expect((wrapper.find('input[inputmode="decimal"]').element as HTMLInputElement).value).toBe('1,234,567.5')
+    await press(wrapper, null, 'deleteContentBackward')
+    await press(wrapper, null, 'deleteContentBackward')
+    await press(wrapper, '8')
+    expect(figure(wrapper)).toBe('12,345,678.00')
+
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.emitted('submit')![0]).toEqual([{ direction: 'DEBIT', amount: '12345678', currency: 'EUR' }])
+    wrapper.unmount()
+  })
+
+  it('says why a key was not typed, and pastes a formatted amount', async () => {
+    const wrapper = await mountStep()
+    for (const key of '9'.repeat(16)) await press(wrapper, key)
+    expect(wrapper.text()).toContain('Maximum amount reached')
+    expect(figure(wrapper)).toBe('999,999,999,999,999.00')
+    await press(wrapper, '1.250,75', 'insertFromPaste')
+    expect(figure(wrapper)).toBe('1,250.75')
+    expect(wrapper.text()).not.toContain('Maximum amount reached')
+    await press(wrapper, '1')
+    expect(wrapper.text()).toContain('EUR allows 2 decimal places')
+
+    await wrapper.find('select').setValue('JPY')
+    expect(figure(wrapper)).toBe('1,250')
+    await press(wrapper, '.')
+    expect(wrapper.text()).toContain('JPY has no decimals')
+    wrapper.unmount()
+  })
+
+  it('asks for an amount before going on', async () => {
+    const wrapper = await mountStep()
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain('Amount is required')
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    wrapper.unmount()
   })
 })
 

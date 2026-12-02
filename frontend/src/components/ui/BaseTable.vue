@@ -2,12 +2,14 @@
 /**
  * The one table format of the app. Every table uses it, so they all look and behave alike:
  * - columns are declared once (label, alignment, sortability) and cells come from `cell-<key>` slots;
- * - sorting is driven from outside (server-side), shown with aria-sort and one arrow on the active column;
+ * - sorting is driven from outside (server-side), shown with aria-sort; every sortable column shows an
+ *   icon (a neutral up/down pair, or the arrow of the active direction) so it reads as clickable;
  * - loading keeps the layout (grey bars at the real row height), errors and empty results keep the frame;
  * - optional group rows (e.g. one per day, like a bank statement);
  * - below 768px the same rows become stacked cards with labels, instead of a table to scroll sideways.
  */
 import { computed } from 'vue'
+import AppIcon from './AppIcon.vue'
 
 export interface Column {
   key: string
@@ -75,6 +77,11 @@ function ariaSort(column: Column): 'ascending' | 'descending' | 'none' | undefin
   return props.sort.direction === 'asc' ? 'ascending' : 'descending'
 }
 
+function sortIcon(column: Column) {
+  if (!props.sort || props.sort.field !== column.sortField) return 'sort'
+  return props.sort.direction === 'asc' ? 'arrow-up' : 'arrow-down'
+}
+
 const alignClass = (column: Column) => (column.align === 'right' ? 'text-right' : 'text-left')
 </script>
 
@@ -96,12 +103,17 @@ const alignClass = (column: Column) => (column.align === 'right' ? 'text-right' 
             <button
               v-if="column.sortField"
               type="button"
-              class="inline-flex items-center gap-1 align-middle rounded-chip transition-colors duration-(--duration-fast) hover:text-ink"
-              :class="[column.align === 'right' && 'flex-row-reverse', sort?.field === column.sortField && 'text-ink']"
+              class="group inline-flex items-center gap-1 align-middle rounded-chip transition-colors duration-(--duration-fast) hover:text-ink"
+              :class="[column.align === 'right' && 'flex-row-reverse', sort?.field === column.sortField && 'font-medium text-ink']"
               @click="emit('sort', column.sortField)"
             >
-              {{ column.label }}
-              <span aria-hidden="true" class="w-3 text-center">{{ sort?.field === column.sortField ? (sort.direction === 'asc' ? '↑' : '↓') : '' }}</span>
+              <span class="text-trim">{{ column.label }}</span>
+              <AppIcon
+                :name="sortIcon(column)"
+                :size="14"
+                :stroke-width="2"
+                :class="sort?.field === column.sortField ? 'text-primary' : 'text-muted/70 group-hover:text-ink'"
+              />
             </button>
             <template v-else>{{ column.label }}</template>
           </th>
@@ -145,13 +157,14 @@ const alignClass = (column: Column) => (column.align === 'right' ? 'text-right' 
           v-for="column in columns.filter((candidate) => candidate.sortField)"
           :key="column.key"
           type="button"
-          class="h-9 shrink-0 rounded-control border px-3 text-sm transition-colors duration-(--duration-fast)"
+          class="flex h-9 shrink-0 items-center gap-1.5 rounded-control border px-3 text-sm transition-colors duration-(--duration-fast)"
           :class="sort.field === column.sortField ? 'border-ink text-ink' : 'border-control text-muted'"
           :aria-pressed="sort.field === column.sortField"
           @click="emit('sort', column.sortField!)"
         >
-          {{ column.label }}
-          <span v-if="sort.field === column.sortField" aria-hidden="true">{{ sort.direction === 'asc' ? '↑' : '↓' }}</span>
+          <span class="text-trim">{{ column.label }}</span>
+          <span class="sr-only">{{ sort.field === column.sortField ? (sort.direction === 'asc' ? ', ascending' : ', descending') : '' }}</span>
+          <AppIcon :name="sortIcon(column)" :size="14" :stroke-width="2" :class="sort.field === column.sortField ? 'text-primary' : 'text-muted/70'" />
         </button>
       </div>
       <ul v-if="showSkeleton">

@@ -27,6 +27,7 @@
   --color-rule: color-mix(in oklab, var(--color-ink) 6%, var(--color-surface));     /* row rules */
   --color-control: color-mix(in oklab, var(--color-ink) 24%, var(--color-surface)); /* input borders */
   --color-hover: color-mix(in oklab, var(--color-sky) 22%, var(--color-surface));   /* row and ghost hover */
+  --color-outflow: #5c5f6e;  /* money sent in charts: neutral next to the primary's money received (3:1+ on white) */
 
   /* ---- Status (text >= 4.5:1, pills as pale pairs) ----------------------------------------- */
   --color-positive: #247b50;
@@ -61,6 +62,9 @@
     --duration-base: 0ms;
     --duration-slow: 0ms;
   }
+  .animate-nudge {
+    animation: none;
+  }
 }
 
 @layer base {
@@ -87,6 +91,16 @@
   /* Money, counts and dates line up digit for digit. */
   .num {
     font-variant-numeric: tabular-nums;
+  }
+  /*
+   * Label text inside a fixed-height control (button, tab, chip). Geist's line box leaves room above the
+   * capitals, so text centred by its line box sits about a pixel high; trimmed to cap height and
+   * baseline it is centred by its letters, level with the icons next to it.
+   * text-box only applies to block containers and inline boxes, not to flex containers: put it on the
+   * label's own element (a flex item, or a `block` span), never on the flex row that holds an icon.
+   */
+  .text-trim {
+    text-box: trim-both cap alphabetic;
   }
 }
 
@@ -140,6 +154,35 @@
 .step-back-enter-from {
   opacity: 0;
   transform: translateX(-24px);
+}
+
+/* A key that hit a limit (amount field): a short shake next to the message that explains it. */
+.animate-nudge {
+  animation: nudge 320ms var(--ease-out);
+}
+@keyframes nudge {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+/* The caret of the hand-drawn amount field. */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.8em;
+  background: var(--color-primary);
+  animation: caret-blink 1s steps(1) infinite;
+}
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
 }
 
 /* Transfer sent: the mark pops in, then the tick draws itself. */

@@ -185,6 +185,36 @@ describe('home', () => {
   beforeEach(() => {
     vi.spyOn(usersApi, 'me').mockResolvedValue(jane)
     vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent, salary]))
+    vi.spyOn(transactionsApi, 'summary').mockResolvedValue({
+      from: null,
+      to: null,
+      currencies: [
+        { currency: 'EUR', received: '2850.00', sent: '1342.25', receivedCount: 1, sentCount: 12 },
+        { currency: 'USD', received: '0.00', sent: '120.00', receivedCount: 0, sentCount: 1 },
+      ],
+    })
+  })
+
+  it('shows money in and out per currency with an exact net, and changes the period', async () => {
+    await openApp('/')
+    const card = () => wrapper!.find('section[aria-labelledby="flow-title"]')
+    expect(card().text()).toContain('2,850.00')
+    expect(card().text()).toContain('1,342.25')
+    expect(card().text()).toContain('+1,507.75') // EUR net
+    expect(card().text()).toContain('−120.00') // USD net
+    expect(card().text()).toContain('12 transactions')
+    // The split bar: EUR in and out in proportion; USD only out, so a single segment.
+    const segments = card().findAll('[style*="flex-grow"]')
+    expect(segments).toHaveLength(3)
+    expect(Number(segments[0]!.attributes('style')!.match(/flex-grow: ([\d.]+)/)![1])).toBeCloseTo(67.98, 1)
+
+    const summary = vi.mocked(transactionsApi.summary)
+    const days = (call: number) => (Date.now() - new Date(summary.mock.calls[call]![0]!.from!).getTime()) / 86_400_000
+    expect(Math.round(days(0))).toBe(30)
+    ;(card().findAll('input[type="radio"]')[2]!.element as HTMLInputElement).click()
+    await flushPromises()
+    expect(Math.round(days(1))).toBe(365)
+    expect(card().text()).toContain('Last 12 months')
   })
 
   it('shows the latest movements and the saved and recent counterparties', async () => {
@@ -232,9 +262,14 @@ describe('activity', () => {
     const list = vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent], 45))
     const { router } = await openApp('/activity')
 
-    await wrapper!.find('thead').findAll('button')[1]!.trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query.sort).toBe('amount,desc')
+    // Each click on Amount: ascending, descending, then back to the normal order (no sort in the URL).
+    const amountHeader = () => wrapper!.find('thead').findAll('button')[1]!
+    for (const expected of ['amount,asc', 'amount,desc', undefined, 'amount,asc', 'amount,desc']) {
+      await amountHeader().trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query.sort).toBe(expected)
+    }
+    expect(wrapper!.find('th[aria-sort="descending"]').text()).toContain('Amount')
 
     await click('Next')
     expect(router.currentRoute.value.query.page).toBe('1')
@@ -256,6 +291,21 @@ describe('activity', () => {
     expect(wrapper!.text()).toContain('45 transactions from')
   })
 
+  it('shows only received or only sent transactions', async () => {
+    const list = vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([salary], 1))
+    const { router } = await openApp('/activity')
+    const options = () => wrapper!.findAll('fieldset input[type="radio"]')
+    ;(options()[1]!.element as HTMLInputElement).click()
+    await flushPromises()
+    expect(router.currentRoute.value.query.type).toBe('received')
+    expect(list.mock.lastCall![0]).toMatchObject({ direction: 'CREDIT', page: 0 })
+    expect(wrapper!.text()).toContain('1 received transaction in total')
+    ;(options()[0]!.element as HTMLInputElement).click()
+    await flushPromises()
+    expect(router.currentRoute.value.query.type).toBeUndefined()
+    expect(list.mock.lastCall![0].direction).toBeUndefined()
+  })
+
   it('keeps the frame and offers a retry when loading fails', async () => {
     const list = vi
       .spyOn(transactionsApi, 'list')
@@ -271,7 +321,7 @@ describe('activity', () => {
   it('says when a date range has no transactions', async () => {
     vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([]))
     await openApp('/activity?from=2030-01-01')
-    expect(wrapper!.text()).toContain('No transactions between these dates.')
+    expect(wrapper!.text()).toContain('No transactions match these filters.')
     await click('Clear dates')
   })
 })
@@ -314,10 +364,13 @@ describe('recording a transaction', () => {
     expect(dialogText()).toContain('Valid IBAN')
     await submit()
 
-    expect(dialogText()).toContain('Up to 2 decimals in EUR')
-    await type('Amount', '10.555')
+    expect(dialogText()).toContain('Type "." or "," for the decimals')
     await submit()
-    expect(dialogText()).toContain('Amount must have at most 2 decimal places')
+    expect(dialogText()).toContain('Amount is required')
+    // A third decimal is not typed, and the user is told why.
+    await type('Amount', '10.555')
+    expect(field('Amount').value).toBe('10.55')
+    expect(dialogText()).toContain('EUR allows 2 decimal places')
     ;(document.querySelector('[role="dialog"] select') as HTMLSelectElement).value = 'JPY'
     document.querySelector('[role="dialog"] select')!.dispatchEvent(new Event('change'))
     await type('Amount', '1500')

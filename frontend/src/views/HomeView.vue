@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * Home. Its question: "What moved last, and who do I deal with?"
- * The latest movements next to the saved and recent counterparties, each one tap away from recording
- * a new transaction with them.
+ * Home. Its question: "How is money moving, what moved last, and who do I deal with?"
+ * Money in and out over a recent period, then the latest movements next to the saved and recent
+ * counterparties, each one tap away from recording a new transaction with them.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import { transactionsApi } from '@/api/endpoints'
 import type { Transaction } from '@/api/types'
+import MoneyFlowCard from '@/components/home/MoneyFlowCard.vue'
 import AddRecipientDialog from '@/components/recipients/AddRecipientDialog.vue'
 import PayeeRow from '@/components/record/PayeeRow.vue'
 import TransactionTable from '@/components/transactions/TransactionTable.vue'
@@ -72,18 +73,21 @@ watch(
     <h1 class="text-2xl font-medium tracking-tight">Hi, {{ firstName }}</h1>
     <p class="mt-1 text-muted">Your ledger at a glance</p>
 
+    <div class="mt-6">
+      <MoneyFlowCard />
+    </div>
+
     <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-labelledby="latest-title">
         <div class="mb-3 flex h-9 items-center justify-between gap-4">
           <h2 id="latest-title" class="text-base font-medium">Recent activity</h2>
           <div class="flex items-center gap-4">
             <RouterLink :to="{ name: 'activity' }" class="flex items-center gap-1 font-medium text-muted hover:text-ink">
-              See all <AppIcon name="chevron-right" :size="16" />
+              <span class="text-trim">See all</span> <AppIcon name="chevron-right" :size="16" />
             </RouterLink>
             <!-- On phones the round button of the bottom bar does this. -->
             <div class="hidden lg:block">
-              <BaseButton variant="primary" @click="newTransaction.open()">
-                <AppIcon name="plus" :size="18" />
+              <BaseButton variant="primary" icon="plus" @click="newTransaction.open()">
                 New transaction
               </BaseButton>
             </div>
@@ -96,7 +100,7 @@ watch(
         <div class="mb-3 flex h-9 items-center justify-between">
           <h2 id="recipients-title" class="text-base font-medium">Recipients</h2>
           <RouterLink :to="{ name: 'recipients' }" class="flex items-center gap-1 font-medium text-muted hover:text-ink">
-            Manage <AppIcon name="chevron-right" :size="16" />
+            <span class="text-trim">Manage</span> <AppIcon name="chevron-right" :size="16" />
           </RouterLink>
         </div>
         <div class="flex flex-1 flex-col rounded-card border border-line bg-surface">

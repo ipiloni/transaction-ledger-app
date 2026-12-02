@@ -75,12 +75,13 @@ export async function request<T>(method: string, path: string, options: RequestO
 
 /**
  * Amounts are decimals (BigDecimal) on the server. JSON.parse would turn them into binary doubles and
- * silently change large values (999999999999999.99 becomes 999999999999999.9), so every "amount" is
- * captured as its exact text before parsing. The UI formats that text; it never does float math on it.
+ * silently change large values (999999999999999.99 becomes 999999999999999.9), so every money field
+ * ("amount", and the summary's "received" and "sent") is captured as its exact text before parsing.
+ * The UI formats that text; it never does float math on it.
  */
 export function readJson<T>(text: string): T {
   if (text === '') return undefined as T
-  const exact = text.replace(/"amount":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g, '"amount":"$1"')
+  const exact = text.replace(/"(amount|received|sent)":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g, '"$1":"$2"')
   return JSON.parse(exact) as T
 }
 
@@ -94,6 +95,11 @@ export function jsonWithExactAmount(payload: Record<string, unknown>, amount: st
   return JSON.stringify({ ...payload, amount: '__exact_amount__' }).replace(marker, amount)
 }
 
+/** Server messages written for developers, reworded for the person using the app. */
+const FRIENDLY: Record<string, string> = {
+  CSRF_TOKEN_INVALID: 'Your session could not be verified. Reload the page and try again.',
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   const retryAfter = Number(response.headers.get('Retry-After')) || undefined
   let body: { code?: string; message?: string } = {}
@@ -102,8 +108,9 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // Not our JSON error body (e.g. a proxy page): fall back to a generic message.
   }
-  const message = body.message ?? 'Something went wrong. Please try again.'
-  return new ApiError(body.code ?? 'UNKNOWN_ERROR', response.status, message, fieldErrorsOf(message), retryAfter)
+  const code = body.code ?? 'UNKNOWN_ERROR'
+  const message = FRIENDLY[code] ?? body.message ?? 'Something went wrong. Please try again.'
+  return new ApiError(code, response.status, message, fieldErrorsOf(message), retryAfter)
 }
 
 /** "amount: must be greater than 0; currency: is invalid" → { amount: "...", currency: "..." }. */

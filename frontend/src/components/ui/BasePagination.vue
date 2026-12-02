@@ -35,7 +35,7 @@ const number = new Intl.NumberFormat('en-GB')
         :disabled="page === 0"
         @click="emit('page', page - 1)"
       >
-        Previous
+        <span class="block text-trim">Previous</span>
       </button>
       <button
         type="button"
@@ -43,7 +43,7 @@ const number = new Intl.NumberFormat('en-GB')
         :disabled="page >= lastPage"
         @click="emit('page', page + 1)"
       >
-        Next
+        <span class="block text-trim">Next</span>
       </button>
     </div>
   </nav>

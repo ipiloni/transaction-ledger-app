@@ -1,19 +1,23 @@
 <script setup lang="ts">
 /**
  * The app's only button. One primary per screen; secondary and ghost for everything else.
- * The label is trimmed to its cap height (text-box), so it is centred by what the eye sees, the
- * capitals, instead of by the font's line box, which carries extra room above them and made labels
- * look low.
+ * The label sits in its own element trimmed to cap height (.text-trim), and the optional icon is
+ * passed as a prop rather than in the slot, so the label is centred by its letters and level with
+ * the icon.
  */
+import AppIcon, { type IconName } from './AppIcon.vue'
+
 withDefaults(
   defineProps<{
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
+    icon?: IconName
+    iconSize?: number
     type?: 'button' | 'submit'
     loading?: boolean
     disabled?: boolean
     block?: boolean
   }>(),
-  { variant: 'secondary', type: 'button', loading: false, disabled: false, block: false },
+  { variant: 'secondary', icon: undefined, iconSize: 18, type: 'button', loading: false, disabled: false, block: false },
 )
 </script>
 
@@ -31,7 +35,10 @@ withDefaults(
       variant === 'danger' && 'border border-control bg-surface text-negative hover:bg-negative-bg',
     ]"
   >
-    <span :class="loading && 'invisible'" class="inline-flex items-center gap-2 [text-box:trim-both_cap_alphabetic]"><slot /></span>
+    <span :class="loading && 'invisible'" class="inline-flex items-center gap-2">
+      <AppIcon v-if="icon" :name="icon" :size="iconSize" />
+      <span class="text-trim"><slot /></span>
+    </span>
     <span v-if="loading" class="absolute inset-0 flex items-center justify-center" aria-hidden="true">
       <span class="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
     </span>

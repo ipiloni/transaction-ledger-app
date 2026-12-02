@@ -38,7 +38,7 @@ No `.env` is needed: compose uses the values in `.env.example`. This is a demo a
 - OpenAPI spec: http://localhost:8080/v3/api-docs
 - Health: http://localhost:8080/actuator/health
 
-**Demo account.** On startup the backend creates a ready-made account (unless its email already exists), so the app can be tried without registering: **`ignacio.piloni@hotmail.com` / `Ledger-Demo-2026`**, with a few saved recipients and a short history of payments and income in EUR and USD. It is created through the same services as any request, so it obeys every rule. Turn it off with `DEMO_DATA_ENABLED=false`; change its password with `DEMO_USER_PASSWORD`.
+**Demo account.** On startup the backend creates a ready-made account (unless its email already exists), so the app can be tried without registering: **`ignacio.piloni@hotmail.com` / `Ledger-Demo-2026`**, with six saved recipients and about 50 transactions spread over the last six months (salary, rent, bills, groceries and a few one-offs in EUR, USD and GBP), enough to try the date filter, sorting, paging and the totals. It is created through the same services as any request, so it obeys every rule; the only shortcut is that each transaction is moved back to its date with an `UPDATE` right after it is recorded, since the API always stamps the current time. The account is created only when its email does not exist yet, so a volume made before this history was added keeps the old, shorter one: recreate it with `docker compose down -v` to get the new one. Turn it off with `DEMO_DATA_ENABLED=false`; change its password with `DEMO_USER_PASSWORD`.
 
 PostgreSQL keeps its data in the `ledger-pgdata` volume. It is only reachable from `127.0.0.1`. `docker compose down -v` removes the volume.
 
@@ -71,18 +71,18 @@ npm run dev        # http://localhost:5173
 ```
 
 - The coverage report is written to `backend/build/reports/jacoco/test/html/index.html`.
-- `check` fails below **90% line / 85% branch** coverage. The current suite (449 tests) measures about 98.5% line and 93.8% branch coverage. It ran 3 times in a row with no failures.
+- `check` fails below **90% line / 85% branch** coverage. The current suite (458 tests) measures about 98.8% line and 94.9% branch coverage. It ran 3 times in a row with no failures.
 - Integration tests run against a real PostgreSQL 17 via Testcontainers. There is no in-memory database. All of them share one cached Spring context and truncate the tables before each test, so they don't depend on execution order.
 
 | Area | What is covered |
 |---|---|
 | Unit (JUnit 5 + Mockito) | services, ownership assignment, idempotency branches, precision policy, JWT issue/validation, validators, error mapping, circuit breaker, rate limiter, request filters |
 | Database | schema, every constraint (PK, FK, unique, check), index definitions, the composite index used by the history query plan (`EXPLAIN`), numeric round-trips, rollback |
-| API (MockMvc) | every edge case for amount, currency, IBAN, description, direction, pagination, dates and auth; status codes and the uniform error body |
+| API (MockMvc) | every edge case for amount, currency, IBAN, description, direction, pagination, dates and auth; the direction filter; the summary (per-currency sums, owner only, date range); status codes and the uniform error body |
 | Rate limiting (own context, tiny budgets) | per-IP login limit even with the right password, forged tokens cut per IP before verification, one token over many IPs cut per user, other clients unaffected |
 | CORS and headers | allowed vs unknown origin (preflight and actual request), disallowed methods and headers, exposed headers, security headers on success and on every kind of error, HSTS only over HTTPS, Swagger UI unaffected by the API CSP |
 | Security | BOLA in both directions, smuggled owner fields and query parameters, foreign ids, a token matrix (missing, expired, wrong key, tampered, `alg: none`, wrong issuer, non-UUID subject), no sessions, interleaved users |
-| Concurrency | simultaneous registrations with one email, parallel writes by different users, parallel retries with one idempotency key |
+| Concurrency and atomicity | simultaneous registrations with one email, parallel writes by different users, parallel retries with one idempotency key; a failure at COMMIT (after the INSERT ran) leaves no row behind and the retry with the same key succeeds |
 | Recipients and demo data | save, list by name, duplicate IBAN (409), the 100 cap, ownership (another user's id is 404), the saved name kept on new transactions, the demo seeder creating its data once |
 | Passwords and session | common-password table (case, NFKC, probing, sizing), email-in-password rule, change password, session cookie attributes, CSRF required for cookie writes only, logout |
 
@@ -101,8 +101,8 @@ npx playwright install chromium   # or PW_CHANNEL=chrome to use an installed Chr
 npm run test:e2e
 ```
 
-- Vitest (131 tests, about 95% line and 90% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table, every step of the new-transaction form (inline errors, server errors sent back to the right step, one idempotency key per payload), recipients, the calendar (months, limits, keyboard), the password toggle, the input filters, the shell that stays mounted with its sliding tab indicator, and every screen flow.
-- Playwright (10 runs: 5 journeys × desktop and phone): register with a common password refused inline; record payments and income in EUR and JPY that appear without a reload; save a recipient on the way and reuse it; sort, filter by date and page; change the password, sign out and hit a guarded route; the demo account; no screen scrolls sideways and phones get the bottom bar. It passed 3 times in a row.
+- Vitest (142 tests, about 95% line and 91% branch coverage): validation rules with the backend's edge cases, the API client (errors, CSRF header, exact amounts, 401 handling), stores, router guards, the table (the ascending / descending / normal sort cycle), every step of the new-transaction form (inline errors, server errors sent back to the right step, one idempotency key per payload), the amount field key by key (grouping, decimals, Backspace, paste, every limit and its message), recipients, the calendar (months, limits, keyboard), the received / sent filter, the money-in-and-out card (exact net, period switch), the password toggle, the input filters, the shell that stays mounted with its sliding tab indicator, and every screen flow.
+- Playwright (10 runs: 5 journeys × desktop and phone): register with a common password refused inline; record payments and income in EUR and JPY that appear without a reload; save a recipient on the way and reuse it; sort (ascending, descending, normal), filter by direction and by date in the calendar, and page; a third decimal refused with its message; change the password, sign out and hit a guarded route; the demo account with its six months of history and the money-in-and-out card; no screen scrolls sideways and phones get the bottom bar. It passed 3 times in a row.
 
 ## API
 
@@ -117,7 +117,8 @@ All endpoints except register, login and logout require authentication: `Authori
 | `PUT` | `/api/v1/users/me/password` | Change the password (204) |
 | `GET` | `/api/v1/currencies` | Supported currencies and their decimal places |
 | `POST` | `/api/v1/transactions` | Record a transaction (201; 200 on idempotent replay) |
-| `GET` | `/api/v1/transactions` | Paginated history with optional date range |
+| `GET` | `/api/v1/transactions` | Paginated history with an optional date range and direction |
+| `GET` | `/api/v1/transactions/summary` | Received and sent totals per currency, in an optional date range |
 | `GET` | `/api/v1/transactions/{id}` | One transaction (404 if missing **or** not yours) |
 | `GET` | `/api/v1/recipients` | Saved recipients, sorted by name |
 | `POST` | `/api/v1/recipients` | Save a recipient (201; 409 if that IBAN is already saved) |
@@ -156,7 +157,10 @@ curl -s "$API/api/v1/transactions?page=0&size=20&from=2026-01-01T00:00:00Z&to=20
 | `page` | `0` | ≥ 0. A page past the end returns empty `content`. |
 | `size` | `20` | 1 to 100. Out-of-range values return `400`; they are never silently clamped. |
 | `from`, `to` | none | ISO-8601 instants. Offsets (`+02:00`) are converted to UTC. **Both bounds are inclusive.** Each bound is optional. `from > to` returns `400 INVALID_DATE_RANGE`. |
+| `direction` | none | `CREDIT` (received) or `DEBIT` (sent) only; both when omitted. |
 | `sort` | `createdAt,desc` | One of `createdAt,desc`, `createdAt,asc`, `amount,desc`, `amount,asc`. The transaction id is always appended as a tiebreaker, so pages are stable. |
+
+`GET /transactions/summary` takes the same optional `from` / `to` and returns, per currency, the received and sent sums and counts (`{"currencies":[{"currency":"EUR","received":2850.00,"sent":1230.34,"receivedCount":1,"sentCount":7}]}`). The database adds them up in one `GROUP BY` over the history index; currencies are never added together.
 
 ### Idempotency
 
@@ -230,7 +234,7 @@ backend/src/main/java/com/ipiloni/transactionledgerapp
 
 Design decisions:
 
-- **No extra repository abstraction.** The Spring Data interfaces already are the persistence port. JPA hides the vendor, and every query is derived (no native SQL). Moving to another database means a new `schema.sql` and dialect, not code changes. Interfaces are only added when a second implementation actually exists.
+- **No extra repository abstraction.** The Spring Data interfaces already are the persistence port. JPA hides the vendor, and every query is derived from its method name except the summary's `GROUP BY`, written in JPQL with bound parameters (no native SQL). Moving to another database means a new `schema.sql` and dialect, not code changes. Interfaces are only added when a second implementation actually exists.
 - **One error catalogue.** `ErrorCode` holds each error's status, client message and log level. `ApiException` is the only custom exception. `ErrorResponseWriter` is the only place that builds error bodies and logs failures, and every error path (MVC, security, filters, container) goes through it.
 - **Append-only ledger.** `Transaction` has no setters. `direction` (DEBIT/CREDIT) carries the sign, so amounts stay strictly positive and balances can be computed.
 - **Contract separated from behavior.** Each controller implements an `*Api` interface (`TransactionApi`, `AuthApi`, `UserApi`) that holds the routes, parameters, validation and every OpenAPI annotation. Controllers only contain the logic. The contract is also exported to `openapi.yaml` at the repository root on every test run, so it is versioned, reviewable in diffs and ready for frontend client generation.
@@ -255,13 +259,13 @@ frontend/src
 
 - **Theming.** `theme.css` declares Tailwind 4 `@theme` tokens: white `#FFFFFF`, sky `#C6D7FF`, primary `#3C32F9` and near-black ink, with every other shade derived by `color-mix()`. Components only use these tokens, so changing a value there restyles the whole app. Motion durations live there too and drop to 0 under `prefers-reduced-motion`. Fonts (Geist, Geist Mono) are self-hosted.
 - **Navigation.** One shell (top bar, bottom bar, the new-transaction dialog) stays mounted for every signed-in screen; only the content changes, so the bars never blink. On desktop the top bar holds the brand, the screens (icon and label on one row) and the account menu; actions sit in the section they change ("New transaction" above the activity, "Add recipient" on Recipients). On phones and tablets a bottom tab bar holds the screens on either side of a round "New" button: an indicator slides to the active tab and the screens slide left or right like a pager, following the tab order.
-- **Screens.** *Home*: the latest movements next to the saved and recent counterparties, each one tap away from a new transaction. *Activity*: the full statement. *Recipients*: saved counterparties, to add, remove (with an inline confirmation) or record with. *Account*: profile, password and sign-out.
-- **One table format.** Every table is `BaseTable`: sortable headers with `aria-sort`, loading skeleton, empty and error states, a real `<table>` from `md` up and compact cards on phones (title and amount on one line, the rest labelled), with `BasePagination` where the list is paged.
-- **New transaction.** A three-step dialog (a bottom sheet on phones): the counterparty (search saved and recent ones, or type an IBAN, validated as it is typed, with an option to save it), then whether it was paid or received with the amount and currency (decimals per currency), then the description and a review. Server errors go back to the step they concern. One `Idempotency-Key` per payload: a retry of the same entry reuses it, a change gets a new one. After saving, every list refreshes without a page reload.
-- **Activity.** The date range is picked in the app's own calendar (weeks from Monday, the range shaded, days outside it disabled, full keyboard support). Sorting, paging and the date range are server-side and live in the URL, so a reload or a shared link keeps them. When sorted by date, rows are grouped by day; each row says who the other party was ("Sent to Northside Lettings", "Received from Acme Studio").
+- **Screens.** *Home*: money in and out over the last 30 days, 90 days or 12 months (received, sent and net per currency, with a bar splitting what moved), then the latest movements next to the saved and recent counterparties, each one tap away from a new transaction. *Activity*: the full statement. *Recipients*: saved counterparties, to add, remove (with an inline confirmation) or record with. *Account*: profile, password and sign-out.
+- **One table format.** Every table is `BaseTable`: sortable headers with `aria-sort` and an icon on every sortable column (a neutral up/down pair, or the active direction's arrow); each click sorts ascending, then descending, then back to the normal order (newest first), loading skeleton, empty and error states, a real `<table>` from `md` up and compact cards on phones (title and amount on one line, the rest labelled), with `BasePagination` where the list is paged.
+- **New transaction.** A three-step dialog (a bottom sheet on phones): the counterparty (search saved and recent ones, or type an IBAN, validated as it is typed, with an option to save it), then whether it was paid or received with the amount and currency. The amount is typed like in a banking app: thousands separators as you type, the decimals small and raised with their zeros shown, `.` or `,` jumping to them; a key past a limit (15 digits, or the currency's decimals) is explained under the field with a short shake instead of being silently ignored, then the description and a review. Server errors go back to the step they concern. One `Idempotency-Key` per payload: a retry of the same entry reuses it, a change gets a new one. After saving, every list refreshes without a page reload.
+- **Activity.** The date range is picked in the app's own calendar (weeks from Monday, the range shaded, days outside it disabled, full keyboard support), and *All / Received / Sent* narrows the list to one direction. Sorting, paging, the date range and the direction are server-side and live in the URL, so a reload or a shared link keeps them. When sorted by date, rows are grouped by day; each row says who the other party was ("Sent to Northside Lettings", "Received from Acme Studio").
 - **Exact amounts.** JSON numbers like `12345678901234.56` lose precision as JavaScript doubles, so the client reads `amount` as a string and sends the validated digits back unquoted.
 - **Input.** Every form validates as the backend does before sending. On top of that, text fields cannot grow past their limit and keystrokes that can never be valid are dropped as they are typed (only letters, digits and spaces in an IBAN; digits and one separator in an amount), so junk never reaches a request. Password fields have a show/hide button. The backend still checks everything: the browser is not a security boundary.
-- **Errors.** One client maps the uniform error body: `VALIDATION_FAILED` goes inline under the matching field, a 401 returns to sign-in with a "session expired" message, and other errors (403, 409, 422, 429 with `Retry-After`, 5xx, network) become toasts.
+- **Errors.** One client maps the uniform error body: `VALIDATION_FAILED` goes inline under the matching field, a 401 returns to sign-in with a "session expired" message, and other errors (403, 409, 422, 429 with `Retry-After`, 5xx, network) are shown where the action happened (in the form or the list) or as toasts. To see them on a running stack: stop the database (`docker compose stop postgres`) and open Activity (503 with *Try again*); delete the `__Host-ledger_session` cookie in the browser's dev tools and navigate (401, back to sign-in); delete the `XSRF-TOKEN` cookie and save a recipient (403); save an IBAN that is already a recipient (409); sign in with a wrong password eleven times in a minute (429).
 - **Contract.** `npm run gen:api` regenerates `src/api/schema.ts` from `openapi.yaml`, and the build fails if they drift apart.
 
 ## Security
@@ -285,7 +289,7 @@ frontend/src
 - **Transport and session:**
   - No server-side sessions. Browsers keep the JWT in a `__Host-ledger_session` cookie that is `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/`, so scripts can never read it. Any `Authorization` header rules out the cookie (a non-Bearer one leaves the request unauthenticated), which keeps the CSRF exemption for header clients from ever covering a cookie-authenticated request, and the cookie is ignored on `/auth/*` so an expired one cannot block a new login. Logout expires the cookie.
   - CSRF uses a double-submit token (`XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header). It is required only for writes authenticated by the cookie; Bearer clients and login/register are not affected, and the token cookie is only issued to browser sessions.
-  - CORS allows only `CORS_ALLOWED_ORIGINS`, the methods `GET`/`POST`/`PUT`/`OPTIONS` and the headers `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Request-Id` and `X-XSRF-TOKEN`. There are no credentials (cookies), and preflights are cached for 1 h. It exposes `Location`, `Retry-After`, `Idempotent-Replayed` and `X-Request-Id` to the frontend. Anything else gets `403 CORS_ORIGIN_NOT_ALLOWED` in the uniform error format.
+  - CORS allows only `CORS_ALLOWED_ORIGINS`, the methods `GET`/`POST`/`PUT`/`DELETE`/`OPTIONS` and the headers `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Request-Id` and `X-XSRF-TOKEN`. There are no credentials (cookies), and preflights are cached for 1 h. It exposes `Location`, `Retry-After`, `Idempotent-Replayed` and `X-Request-Id` to the frontend. Anything else gets `403 CORS_ORIGIN_NOT_ALLOWED` in the uniform error format.
   - Security headers on API responses:
     - `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`;
     - `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (API paths only, so Swagger UI still works);
@@ -435,7 +439,6 @@ The `test` profile (`application-test.yml`) uses a test-only secret, and its dat
 
 ## Next steps
 
-- `GET /transactions/summary`: per-currency totals by direction, as a single `GROUP BY` on the existing index.
 - Keyset pagination (`cursor` parameter), CSV export.
 - Refresh tokens and a token denylist. Today, logout clears the cookie and a password change does not end other sessions: access tokens are short-lived but cannot be revoked before they expire.
 - Edge protection (CDN/WAF, gateway rate and connection limits) and distributed rate limiting (gateway or Redis) when running more than one instance.

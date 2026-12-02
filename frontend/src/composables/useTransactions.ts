@@ -2,12 +2,14 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { transactionsApi } from '@/api/endpoints'
-import type { Page, SortOption, Transaction, TransactionQuery } from '@/api/types'
+import type { Direction, Page, SortOption, Transaction, TransactionQuery } from '@/api/types'
 import { dayEnd, dayStart } from '@/utils/format'
 
 export const PAGE_SIZES = [10, 20, 50] as const
 const SORTS: SortOption[] = ['createdAt,desc', 'createdAt,asc', 'amount,desc', 'amount,asc']
-const DEFAULTS = { page: 0, size: 20, sort: 'createdAt,desc' as SortOption, from: '', to: '' }
+const DEFAULTS = { page: 0, size: 20, sort: 'createdAt,desc' as SortOption, from: '', to: '', direction: '' as const }
+/** The URL says "received" / "sent"; the API says CREDIT / DEBIT. */
+const TYPES: Record<string, Direction> = { received: 'CREDIT', sent: 'DEBIT' }
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** The list's state as the URL shows it; dates are local calendar days ("2026-01-31"). */
@@ -17,6 +19,8 @@ export interface LedgerView {
   sort: SortOption
   from: string
   to: string
+  /** '' for both. */
+  direction: Direction | ''
 }
 
 /** Reads the URL query defensively: anything hand-edited or invalid falls back to the default. */
@@ -31,6 +35,7 @@ export function viewFromQuery(query: LocationQuery): LedgerView {
     sort: SORTS.includes(sort) ? sort : DEFAULTS.sort,
     from: LOCAL_DATE.test(text('from')) ? text('from') : '',
     to: LOCAL_DATE.test(text('to')) ? text('to') : '',
+    direction: TYPES[text('type')] ?? DEFAULTS.direction,
   }
 }
 
@@ -42,6 +47,7 @@ export function queryFromView(view: LedgerView): Record<string, string> {
   if (view.sort !== DEFAULTS.sort) query.sort = view.sort
   if (view.from) query.from = view.from
   if (view.to) query.to = view.to
+  if (view.direction) query.type = view.direction === 'CREDIT' ? 'received' : 'sent'
   return query
 }
 
@@ -53,6 +59,7 @@ export function apiQuery(view: LedgerView): TransactionQuery {
     sort: view.sort,
     from: view.from ? dayStart(view.from) : undefined,
     to: view.to ? dayEnd(view.to) : undefined,
+    direction: view.direction || undefined,
   }
 }
 

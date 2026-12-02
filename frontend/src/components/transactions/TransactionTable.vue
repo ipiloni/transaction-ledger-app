@@ -19,6 +19,7 @@ const props = withDefaults(
   { sort: 'createdAt,desc', filtered: false, highlight: () => new Set<string>(), compact: false },
 )
 const emit = defineEmits<{ sort: [sort: SortOption]; retry: [] }>()
+const DEFAULT_SORT: SortOption = 'createdAt,desc'
 
 const columns = computed<Column[]>(() => [
   { key: 'createdAt', label: 'Date', sortField: props.compact ? undefined : 'createdAt', hideOnCard: props.compact },
@@ -43,14 +44,22 @@ const sortState = computed<SortState>(() => {
 /** Day groups only make sense when rows are in date order. */
 const groupBy = computed(() => (sortState.value.field === 'createdAt' ? (row: Transaction) => dayLabel(row.createdAt) : undefined))
 
+/**
+ * Each click on a column: ascending, then descending, then back to the normal order (newest first).
+ * Date's descending order is the normal order itself, so on Date the cycle is just ascending/normal.
+ */
 function toggle(field: string) {
-  const sameField = sortState.value.field === field
-  const direction = sameField && sortState.value.direction === 'desc' ? 'asc' : 'desc'
-  emit('sort', `${field},${direction}` as SortOption)
+  const { field: current, direction } = sortState.value
+  let next: SortOption
+  if (current !== field) next = `${field},asc` as SortOption
+  else if (direction === 'asc') next = `${field},desc` as SortOption
+  else next = DEFAULT_SORT
+  if (next === props.sort) next = `${field},asc` as SortOption
+  emit('sort', next)
 }
 
 const emptyText = computed(() =>
-  props.filtered ? 'No transactions between these dates.' : 'No transactions yet. Money you send or receive shows up here.',
+  props.filtered ? 'No transactions match these filters.' : 'No transactions yet. Money you send or receive shows up here.',
 )
 </script>
 

@@ -170,6 +170,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Totals received and sent
+         * @description Sums the authenticated user's CREDIT (received) and DEBIT (sent) amounts per currency,                     in the same optional, inclusive date range as the history. Amounts in different                     currencies are never added together. Currencies come largest volume first.
+         */
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/currencies": {
         parameters: {
             query?: never;
@@ -414,6 +434,51 @@ export interface components {
             first: boolean;
             last: boolean;
         };
+        /** @description Totals of one currency */
+        CurrencyTotalsResponse: {
+            /** @example EUR */
+            currency: string;
+            /**
+             * Format: decimal
+             * @description Sum of CREDIT amounts
+             * @example 2850
+             */
+            received: number;
+            /**
+             * Format: decimal
+             * @description Sum of DEBIT amounts
+             * @example 1342.25
+             */
+            sent: number;
+            /**
+             * Format: int64
+             * @description Number of CREDIT transactions
+             * @example 1
+             */
+            receivedCount: number;
+            /**
+             * Format: int64
+             * @description Number of DEBIT transactions
+             * @example 6
+             */
+            sentCount: number;
+        };
+        /** @description Totals received and sent in a period, per currency */
+        TransactionSummaryResponse: {
+            /**
+             * Format: date-time
+             * @description Inclusive lower bound, or null when open
+             * @example 2026-12-01T00:00:00Z
+             */
+            from: string | null;
+            /**
+             * Format: date-time
+             * @description Inclusive upper bound, or null when open
+             * @example 2026-12-31T23:59:59Z
+             */
+            to: string | null;
+            currencies: components["schemas"]["CurrencyTotalsResponse"][];
+        };
         /** @description A currency the ledger accepts */
         CurrencyResponse: {
             /**
@@ -546,6 +611,8 @@ export interface operations {
                  * @example 2026-01-31T23:59:59Z
                  */
                 to?: string;
+                /** @description Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted */
+                direction?: "DEBIT" | "CREDIT";
                 /** @description Sort field and direction */
                 sort?: "createdAt,desc" | "createdAt,asc" | "amount,desc" | "amount,asc";
             };
@@ -1169,6 +1236,82 @@ export interface operations {
             };
             /** @description Not found or not owned by the caller (TRANSACTION_NOT_FOUND) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded (TOO_MANY_REQUESTS); see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error (INTERNAL_ERROR) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Database unavailable or circuit open (SERVICE_UNAVAILABLE); see Retry-After */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Inclusive lower bound (ISO-8601 instant)
+                 * @example 2026-12-01T00:00:00Z
+                 */
+                from?: string;
+                /**
+                 * @description Inclusive upper bound (ISO-8601 instant)
+                 * @example 2026-12-31T23:59:59Z
+                 */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totals per currency (empty when nothing moved) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionSummaryResponse"];
+                };
+            };
+            /** @description Validation failed or malformed request (VALIDATION_FAILED, MALFORMED_REQUEST, INVALID_PARAMETER) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing, invalid or expired token (UNAUTHORIZED) */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

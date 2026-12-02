@@ -57,7 +57,7 @@ const activeColumn = computed(() => {
               exact-active-class="bg-ink/5 !text-ink"
             >
               <AppIcon :name="link.icon" :size="18" />
-              <span>{{ link.label }}</span>
+              <span class="text-trim">{{ link.label }}</span>
             </RouterLink>
           </nav>
         </div>

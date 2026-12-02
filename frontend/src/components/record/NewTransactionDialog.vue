@@ -114,9 +114,11 @@ async function onConfirm(text: string) {
   if (attempt?.payload !== payload) attempt = { payload, key: crypto.randomUUID() }
   saving.value = true
   try {
-    // A newly saved recipient first, so the entry is stored with its name.
-    await saveRecipientIfAsked(counterparty.value)
+    // A newly saved recipient first, so the entry is stored with its name. It is a convenience: if it
+    // cannot be saved, the transaction is still recorded, and the user is told only once it is.
+    const recipientSaved = await saveRecipientIfAsked(counterparty.value)
     await transactionsApi.create(transaction, attempt.key)
+    if (!recipientSaved) toasts.info('The transaction is recorded, but the recipient could not be saved.')
     store.markRecorded()
     go('done')
   } catch (failure) {
@@ -127,15 +129,17 @@ async function onConfirm(text: string) {
   }
 }
 
-async function saveRecipientIfAsked(chosen: ChosenCounterparty) {
-  if (!chosen.saveAs) return
+/** False only when saving was asked for and failed (an already saved recipient counts as saved). */
+async function saveRecipientIfAsked(chosen: ChosenCounterparty): Promise<boolean> {
+  if (!chosen.saveAs) return true
+  let saved = true
   try {
     await recipients.add(chosen.saveAs, chosen.iban)
   } catch (failure) {
-    if (failure instanceof ApiError && failure.code === 'RECIPIENT_ALREADY_SAVED') return
-    toasts.info('The recipient could not be saved; the transaction is recorded anyway.')
+    saved = failure instanceof ApiError && failure.code === 'RECIPIENT_ALREADY_SAVED'
   }
   chosen.saveAs = null // a retry must not try to save it again
+  return saved
 }
 
 function routeError(error: ApiError) {
@@ -173,7 +177,7 @@ function viewActivity() {
         @click="back"
       >
         <AppIcon name="chevron-left" :size="18" />
-        <span>Back</span>
+        <span class="text-trim">Back</span>
       </button>
       <div class="flex flex-1 gap-1.5" aria-hidden="true">
         <span

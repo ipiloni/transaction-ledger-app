@@ -1,5 +1,5 @@
 import { jsonWithExactAmount, request } from './client'
-import type { Currency, NewTransaction, Page, Recipient, Transaction, TransactionQuery, User } from './types'
+import type { Currency, NewTransaction, Page, Recipient, Transaction, TransactionQuery, TransactionSummary, User } from './types'
 
 /** Every backend call the frontend makes, one function each. Components never call fetch directly. */
 
@@ -25,6 +25,10 @@ export const usersApi = {
 export const transactionsApi = {
   list: (query: TransactionQuery) =>
     request<Page<Transaction>>('GET', '/transactions', { query: { ...query } }),
+
+  /** Received and sent per currency in an optional, inclusive range of ISO-8601 instants. */
+  summary: (range: { from?: string; to?: string } = {}) =>
+    request<TransactionSummary>('GET', '/transactions/summary', { query: { ...range } }),
 
   /**
    * The same Idempotency-Key on a retry (double click, flaky network) returns the original

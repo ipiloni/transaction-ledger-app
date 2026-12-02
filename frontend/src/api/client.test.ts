@@ -17,6 +17,10 @@ describe('exact amounts', () => {
   it('reads amounts as their exact text instead of doubles', () => {
     const page = readJson<{ content: { amount: string }[] }>('{"content":[{"amount":999999999999999.99},{"amount":1000}]}')
     expect(page.content.map((row) => row.amount)).toEqual(['999999999999999.99', '1000'])
+    const summary = readJson<{ currencies: { received: string; sent: string; sentCount: number }[] }>(
+      '{"currencies":[{"received":999999999999999.99,"sent":0.10,"sentCount":3}]}',
+    )
+    expect(summary.currencies[0]).toEqual({ received: '999999999999999.99', sent: '0.10', sentCount: 3 })
   })
 
   it('sends the typed digits unquoted', () => {
@@ -82,6 +86,13 @@ describe('request', () => {
     mockFetch(400, '{"code":"VALIDATION_FAILED","message":"amount: must be greater than 0"}')
     const validation = (await request('POST', '/transactions', { body: '{}' }).catch((e: unknown) => e)) as ApiError
     expect(validation.fieldErrors).toEqual({ amount: 'must be greater than 0' })
+  })
+
+  it('rewords a technical CSRF rejection for the user', async () => {
+    mockFetch(403, '{"code":"CSRF_TOKEN_INVALID","statusCode":403,"message":"Missing or invalid CSRF token"}')
+    const error = (await request('POST', '/recipients', { body: '{}' }).catch((e: unknown) => e)) as ApiError
+    expect(error).toMatchObject({ code: 'CSRF_TOKEN_INVALID', status: 403 })
+    expect(error.message).toBe('Your session could not be verified. Reload the page and try again.')
   })
 
   it('falls back to a generic message when the body is not ours', async () => {

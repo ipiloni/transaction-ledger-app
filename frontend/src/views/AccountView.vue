@@ -2,7 +2,6 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import FormError from '@/components/FormError.vue'
-import AppIcon from '@/components/ui/AppIcon.vue'
 import PasswordChecklist from '@/components/PasswordChecklist.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -110,8 +109,7 @@ async function onSubmit() {
 
     <section class="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-8 lg:hidden" aria-label="Session">
       <p class="text-muted">Signed in on this device.</p>
-      <BaseButton :loading="signingOut" @click="signOut">
-        <AppIcon name="sign-out" :size="18" />
+      <BaseButton icon="sign-out" :loading="signingOut" @click="signOut">
         Sign out
       </BaseButton>
     </section>

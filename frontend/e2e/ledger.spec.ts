@@ -87,9 +87,12 @@ test('records transactions that appear without a reload, then sorts, filters and
   await expect(dialog.getByText('the format or the check digits are not valid')).toBeVisible()
   await dialog.getByLabel('Name or IBAN').fill('DE89 3704 0044 0532 0130 00')
   await dialog.getByRole('button', { name: 'Continue' }).click()
-  await dialog.getByLabel('Amount', { exact: true }).fill('10.555')
   await dialog.getByRole('button', { name: 'Continue' }).click()
-  await expect(dialog.getByText('Amount must have at most 2 decimal places')).toBeVisible()
+  await expect(dialog.getByText('Amount is required')).toBeVisible()
+  // A third decimal is not typed, and the field says why.
+  await dialog.getByLabel('Amount', { exact: true }).pressSequentially('1234.555')
+  await expect(dialog.getByLabel('Amount', { exact: true })).toHaveValue('1,234.55')
+  await expect(dialog.getByText('EUR allows 2 decimal places')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 
@@ -103,14 +106,26 @@ test('records transactions that appear without a reload, then sorts, filters and
   await expect(page.getByText('Sent to Northside Lettings').filter({ visible: true })).toBeVisible()
   expect(await page.evaluate(() => 'e2eMarker' in window)).toBe(true) // no full page load
 
-  // Newest first by default; sorting by amount is done by the server and kept in the URL.
+  // Newest first by default. Amount sorts ascending, then descending, then back to normal; the server
+  // sorts and the URL keeps it.
   await expect(rowsText(page).first()).toHaveText('Train ticket')
   const amountSort = page.viewportSize()!.width >= 768
     ? page.getByRole('columnheader', { name: 'Amount' }).getByRole('button')
     : page.getByRole('group', { name: 'Sort by' }).getByRole('button', { name: /Amount/ })
   await amountSort.click()
+  await expect(page).toHaveURL(/sort=amount%2Casc|sort=amount,asc/)
+  await expect(rowsText(page).first()).toHaveText('Flat rent') // 1250 is the smallest figure
+  await amountSort.click()
   await expect(page).toHaveURL(/sort=amount%2Cdesc|sort=amount,desc/)
   await expect(rowsText(page).first()).toHaveText('Train ticket') // 9800 JPY is the largest figure
+
+  // Only what was received, then everything again.
+  await page.locator('fieldset label', { hasText: /^Received$/ }).click()
+  await expect(page).toHaveURL(/type=received/)
+  await expect(page.getByText('1 received transaction in total')).toBeVisible()
+  await expect(rowsText(page)).toHaveText(['Salary'])
+  await page.locator('fieldset label', { hasText: /^All$/ }).click()
+  await expect(page.getByText('3 transactions in total')).toBeVisible()
 
   // A range next month has nothing yet; clearing it brings the rows back. Picked in the calendar.
   const now = new Date()
@@ -123,7 +138,7 @@ test('records transactions that appear without a reload, then sorts, filters and
     await expect(calendar).toBeHidden()
   }
   await page.getByRole('button', { name: 'Apply' }).click()
-  await expect(page.getByText('No transactions between these dates.')).toBeVisible()
+  await expect(page.getByText('No transactions match these filters.')).toBeVisible()
   await page.getByRole('button', { name: 'Clear dates' }).click()
   await expect(page.getByText('3 transactions in total')).toBeVisible()
 
@@ -186,6 +201,12 @@ test('the demo account is ready with recipients and a history', async ({ page })
   await signIn(page, DEMO.email, DEMO.password)
   await expect(page.getByRole('heading', { name: 'Hi, Ignacio' })).toBeVisible()
   await expect(page.getByText('Received from Acme Studio').filter({ visible: true }).first()).toBeVisible()
+  // About six months of history: the totals card has money in and out to show.
+  const flow = page.getByRole('region', { name: 'Money in and out' })
+  await expect(flow.getByText('EUR', { exact: true })).toBeVisible()
+  await expect(flow.getByText(/^\+[\d,]+\.\d{2}$/)).toBeVisible()
+  await page.goto('/activity')
+  await expect(page.getByText(/^5\d transactions in total$/)).toBeVisible()
   await page.goto('/recipients')
   await expect(page.getByText('Pulse Gym').filter({ visible: true })).toBeVisible()
 })

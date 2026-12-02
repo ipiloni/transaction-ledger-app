@@ -66,8 +66,7 @@ onMounted(() => void recipients.load())
         <h1 class="text-2xl font-medium tracking-tight">Recipients</h1>
         <p class="num mt-1 min-h-5 text-muted">{{ recipients.loading.value && !rows.length ? ' ' : summary }}</p>
       </div>
-      <BaseButton variant="primary" @click="adding = true">
-        <AppIcon name="plus" :size="18" />
+      <BaseButton variant="primary" icon="plus" @click="adding = true">
         Add recipient
       </BaseButton>
     </div>
@@ -120,8 +119,7 @@ onMounted(() => void recipients.load())
               <BaseButton variant="danger" :loading="deleting === row.id" @click="remove(row)">Remove</BaseButton>
             </template>
             <template v-else>
-              <BaseButton variant="ghost" @click="newTransaction.open({ iban: row.iban, name: row.name })">
-                <AppIcon name="plus" :size="16" />
+              <BaseButton variant="ghost" icon="plus" :icon-size="16" @click="newTransaction.open({ iban: row.iban, name: row.name })">
                 Record
               </BaseButton>
               <button
