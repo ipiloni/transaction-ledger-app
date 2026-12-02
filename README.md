@@ -125,7 +125,7 @@ All endpoints except register, login and logout require authentication: `Authori
 | `POST` | `/api/v1/recipients` | Save a recipient (201; 409 if that IBAN is already saved) |
 | `DELETE` | `/api/v1/recipients/{id}` | Remove a saved recipient (204; 404 if missing **or** not yours) |
 
-`postman_collection.json` contains every request. The login request stores the token automatically.
+`postman_collection.json` contains every request. The login request stores the token automatically. Login also sets the browser session cookie, which Postman keeps and sends like a browser would, so "List without token (401)" turns the cookie jar off for that request: with the cookie it would be a valid session and get 200.
 
 ### Example session
 
