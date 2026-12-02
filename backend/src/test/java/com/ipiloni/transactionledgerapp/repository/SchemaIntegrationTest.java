@@ -6,11 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.beans.factory.annotation.Autowired;
 
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,11 +14,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Verifies the schema created by schema.sql: types, constraints, indexes and the query plan. */
+/** Verifies the schema created by schema.sql: types, constraints and indexes (plans: HistoryQueryPlanIntegrationTest). */
 class SchemaIntegrationTest extends AbstractIntegrationTest {
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
 
     private UUID insertUser(String email) {
         UUID id = UUID.randomUUID();
@@ -61,29 +54,10 @@ class SchemaIntegrationTest extends AbstractIntegrationTest {
         List<String> indexes = jdbcTemplate.queryForList(
                 "SELECT indexdef FROM pg_indexes WHERE tablename = 'transactions'", String.class);
         assertThat(indexes).anyMatch(def -> def.contains("ix_transactions_user_created")
-                && def.contains("(user_id, created_at DESC, id DESC)"));
+                && def.contains("(user_id, created_at DESC, id DESC) INCLUDE (direction)"));
         assertThat(indexes).anyMatch(def -> def.contains("UNIQUE INDEX ux_transactions_user_idempotency_key")
                 && def.contains("WHERE (idempotency_key IS NOT NULL)"));
-    }
-
-    @Test
-    void historyQueryUsesTheCompositeIndex() {
-        UUID userId = insertUser("plan@example.com");
-        for (int i = 0; i < 50; i++) {
-            insertTransaction(userId, "1.00", Instant.parse("2026-01-01T00:00:00Z").plusSeconds(i));
-        }
-        jdbcTemplate.execute("ANALYZE transactions");
-        String plan = transactionTemplate.execute(status -> {
-            // A tiny table would otherwise be sequentially scanned regardless of indexes.
-            jdbcTemplate.execute("SET LOCAL enable_seqscan = off");
-            return String.join("\n", jdbcTemplate.queryForList("""
-                    EXPLAIN SELECT * FROM transactions
-                    WHERE user_id = ? AND created_at BETWEEN ? AND ?
-                    ORDER BY created_at DESC, id DESC LIMIT 20""", String.class,
-                    userId, Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")),
-                    Timestamp.from(Instant.parse("2026-01-02T00:00:00Z"))));
-        });
-        assertThat(plan).contains("ix_transactions_user_created").doesNotContain("Sort");
+        assertThat(indexes).noneMatch(def -> def.contains("ix_transactions_user_currency_signed"));
     }
 
     @Test

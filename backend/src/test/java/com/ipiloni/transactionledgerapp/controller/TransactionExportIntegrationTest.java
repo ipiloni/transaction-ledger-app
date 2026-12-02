@@ -3,6 +3,7 @@ package com.ipiloni.transactionledgerapp.controller;
 import com.ipiloni.transactionledgerapp.security.SessionCookies;
 import com.ipiloni.transactionledgerapp.service.TransactionService;
 import com.ipiloni.transactionledgerapp.support.AbstractIntegrationTest;
+import com.ipiloni.transactionledgerapp.support.SqlCapture;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,19 @@ class TransactionExportIntegrationTest extends AbstractIntegrationTest {
         List<String> rows = lines(result);
         assertThat(rows).hasSize(25); // more than one history page (20), all in one file
         assertThat(rows.getFirst()).startsWith("2026-01-01T00:00:24Z,CREDIT,25.00,25.00,EUR,Seeded,");
+    }
+
+    @Test
+    void readsTheWholeFileInOneQueryWithoutCountingOrPaging() throws Exception {
+        for (int i = 0; i < 25; i++) {
+            insertTransaction(user.id(), "1", Instant.parse("2026-01-01T00:00:00Z").plusSeconds(i));
+        }
+        List<String> sql = SqlCapture.during(() -> export(user, "?direction=CREDIT").andExpect(status().isOk()));
+
+        assertThat(sql).filteredOn(statement -> statement.contains(" transactions "))
+                .singleElement().asString()
+                .doesNotContain("count(")
+                .doesNotContain("offset");
     }
 
     @Test

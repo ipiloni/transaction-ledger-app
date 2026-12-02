@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, fieldErrorsOf, jsonWithExactAmount, readJson, request, requestFile, setUnauthorizedHandler } from './client'
+import { ApiError, jsonWithExactAmount, readJson, request, requestFile, setUnauthorizedHandler } from './client'
 
 function mockFetch(status: number, body = '', headers: Record<string, string> = {}) {
   const fetchMock = vi.fn().mockResolvedValue(new Response(status === 204 ? null : body, { status, headers }))
@@ -38,15 +38,24 @@ describe('exact amounts', () => {
 })
 
 describe('field errors', () => {
-  it('splits the backend validation message per field', () => {
-    expect(fieldErrorsOf('amount: must be greater than 0; currency: is invalid')).toEqual({
-      amount: 'must be greater than 0',
-      currency: 'is invalid',
-    })
+  async function failWith(body: string): Promise<ApiError> {
+    mockFetch(400, body)
+    return (await request('POST', '/transactions', { body: '{}' }).catch((e: unknown) => e)) as ApiError
+  }
+
+  it('maps every entry of the errors list to its field, keeping the first message per field', async () => {
+    const error = await failWith(
+      '{"code":"VALIDATION_FAILED","message":"amount: must be greater than 0; amount: is too big; currency: is invalid",' +
+        '"errors":[{"field":"amount","message":"must be greater than 0"},{"field":"amount","message":"is too big"},' +
+        '{"field":"currency","message":"is invalid"}]}',
+    )
+    expect(error.fieldErrors).toEqual({ amount: 'must be greater than 0', currency: 'is invalid' })
   })
-  it('ignores messages that are not about a field', () => {
-    expect(fieldErrorsOf('Invalid email or password')).toEqual({})
-    expect(fieldErrorsOf("'from' must not be after 'to'")).toEqual({})
+
+  it('never guesses fields from the message text', async () => {
+    const error = await failWith('{"code":"INVALID_DATE_RANGE","message":"from: looks like a field"}')
+    expect(error.fieldErrors).toEqual({})
+    expect(error.message).toBe('from: looks like a field')
   })
 })
 
@@ -83,7 +92,10 @@ describe('request', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ code: 'TOO_MANY_REQUESTS', status: 429, retryAfterSeconds: 60 })
 
-    mockFetch(400, '{"code":"VALIDATION_FAILED","message":"amount: must be greater than 0"}')
+    mockFetch(
+      400,
+      '{"code":"VALIDATION_FAILED","message":"amount: must be greater than 0","errors":[{"field":"amount","message":"must be greater than 0"}]}',
+    )
     const validation = (await request('POST', '/transactions', { body: '{}' }).catch((e: unknown) => e)) as ApiError
     expect(validation.fieldErrors).toEqual({ amount: 'must be greater than 0' })
   })

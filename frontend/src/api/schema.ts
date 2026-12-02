@@ -36,6 +36,8 @@ export interface paths {
          * @description Returns one page of the authenticated user's transactions, most recent first by default. Ordering always ends with the transaction id so pages are stable when timestamps are equal.
          *
          *     **Date filter:** `from` and `to` are ISO-8601 instants (`2026-01-01T00:00:00Z`; offsets such as `+02:00` are converted to UTC). Both bounds are **inclusive** and each is optional. `from` after `to` returns `400 INVALID_DATE_RANGE`. A page beyond the last one returns an empty `content`.
+         *
+         *     **Depth:** `page` goes up to 1,000. Deeper offsets make the database walk every skipped row; narrow the dates or reverse the sort to reach older or smaller entries.
          */
         get: operations["list"];
         put?: never;
@@ -529,16 +531,31 @@ export interface components {
              */
             statusCode: number;
             /**
-             * @description Human-readable, client-safe description
+             * @description Human-readable, client-safe description; for field errors, every entry of `errors` as "field: message" joined by "; "
              * @example amount: must be greater than 0
              */
             message: string;
+            /** @description Every rejected field; present only when the error concerns specific fields */
+            errors?: components["schemas"]["FieldViolation"][];
             /**
              * Format: date-time
              * @description UTC time the error was produced
              * @example 2026-12-01T09:00:00Z
              */
             timestamp: string;
+        };
+        /** @description One rejected field and the reason */
+        FieldViolation: {
+            /**
+             * @description Request field name
+             * @example amount
+             */
+            field: string;
+            /**
+             * @description Client-safe reason
+             * @example must be greater than 0
+             */
+            message: string;
         };
     };
     responses: never;
@@ -619,7 +636,7 @@ export interface operations {
     list: {
         parameters: {
             query?: {
-                /** @description Zero-based page number */
+                /** @description Zero-based page number, 0 to 1,000 */
                 page?: string;
                 /** @description Page size, 1 to 100 */
                 size?: string;

@@ -79,14 +79,6 @@ public class Transaction implements Persistable<UUID> {
     public Transaction(User user, TransactionDirection direction, BigDecimal amount, String currency,
                        String description, String counterpartyIban, String counterpartyName,
                        String idempotencyKey, String requestHash) {
-        this(user, direction, amount, currency, description, counterpartyIban, counterpartyName, idempotencyKey,
-                requestHash, Instant.now());
-    }
-
-    /** Allows an explicit creation time (used by tests to build deterministic histories). */
-    Transaction(User user, TransactionDirection direction, BigDecimal amount, String currency,
-                String description, String counterpartyIban, String counterpartyName, String idempotencyKey,
-                String requestHash, Instant createdAt) {
         this.id = UUID.randomUUID();
         this.user = user;
         this.direction = direction;
@@ -98,7 +90,7 @@ public class Transaction implements Persistable<UUID> {
         this.idempotencyKey = idempotencyKey;
         this.requestHash = requestHash;
         // PostgreSQL stores microseconds; truncating keeps the in-memory value equal to the stored one.
-        this.createdAt = createdAt.truncatedTo(ChronoUnit.MICROS);
+        this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     /** Ids are assigned in Java, so Spring Data needs this flag to INSERT directly instead of merging. */

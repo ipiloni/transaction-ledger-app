@@ -18,8 +18,6 @@ public interface RecipientRepository extends Repository<Recipient, UUID> {
     /** Served by ix_recipients_user_name. A user holds at most a few dozen, so no pagination. */
     List<Recipient> findByUserIdOrderByNameAscIdAsc(UUID userId);
 
-    Optional<Recipient> findByIdAndUserId(UUID id, UUID userId);
-
     Optional<Recipient> findByUserIdAndIban(UUID userId, String iban);
 
     long countByUserId(UUID userId);

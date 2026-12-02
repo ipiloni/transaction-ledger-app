@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -50,6 +52,8 @@ public interface TransactionApi {
     String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
     String IDEMPOTENT_REPLAYED_HEADER = "Idempotent-Replayed";
     int MAX_PAGE_SIZE = 100;
+    /** Bounds the OFFSET (at most 100,000 skipped rows); keyset pagination is the step beyond. */
+    int MAX_PAGE = 1_000;
     String CSV = "text/csv";
 
     String SORT_DESCRIPTION = "Sort field and direction. `amount` orders by the signed amount (received positive, "
@@ -91,13 +95,17 @@ public interface TransactionApi {
                     **Date filter:** `from` and `to` are ISO-8601 instants (`2026-01-01T00:00:00Z`; offsets such \
                     as `+02:00` are converted to UTC). Both bounds are **inclusive** and each is optional. \
                     `from` after `to` returns `400 INVALID_DATE_RANGE`. A page beyond the last one returns an \
-                    empty `content`.""")
+                    empty `content`.
+
+                    **Depth:** `page` goes up to 1,000. Deeper offsets make the database walk every skipped \
+                    row; narrow the dates or reverse the sort to reach older or smaller entries.""")
     @ApiResponse(responseCode = "200", description = "Page of transactions (possibly empty)")
     @GetMapping
     PageResponse<TransactionResponse> list(
             @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
-            @Parameter(description = "Zero-based page number", schema = @Schema(minimum = "0", defaultValue = "0"))
-            @RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
+            @Parameter(description = "Zero-based page number, 0 to 1,000",
+                    schema = @Schema(minimum = "0", maximum = "1000", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") @Min(0) @Max(MAX_PAGE) int page,
             @Parameter(description = "Page size, 1 to 100",
                     schema = @Schema(minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size,
@@ -128,7 +136,7 @@ public interface TransactionApi {
             content = @Content(mediaType = TransactionApi.CSV, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "422", description = "More than 10,000 transactions match (EXPORT_TOO_LARGE)")
     @GetMapping(path = "/export", produces = CSV)
-    ResponseEntity<byte[]> export(
+    void export(
             @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
             @Parameter(description = "Inclusive lower bound (ISO-8601 instant)", example = "2026-01-01T00:00:00Z")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
@@ -139,7 +147,8 @@ public interface TransactionApi {
             @Parameter(description = SORT_DESCRIPTION, schema = @Schema(type = "string",
                     allowableValues = {"createdAt,desc", "createdAt,asc", "amount,desc", "amount,asc"},
                     defaultValue = TransactionSort.DEFAULT))
-            @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort);
+            @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort,
+            HttpServletResponse response) throws IOException;
 
     @Operation(summary = "Totals received and sent",
             description = """

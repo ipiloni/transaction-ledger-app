@@ -11,8 +11,8 @@ const CODE_TO_FIELD: Record<string, string> = {
 }
 
 /**
- * Form state with inline errors. Client rules run on blur and on submit; errors the backend returns
- * land on the same fields ("amount: must be greater than 0" → the amount field). Anything that is not
+ * Form state with inline errors. Client rules run on blur and on submit; errors the backend lists for a
+ * field (its `errors` body) land on the same fields. Anything that is not
  * about one field becomes the form's own message (`formError`).
  */
 export function useForm<T extends Values>(initial: T, rules: { [K in keyof T & string]?: FieldRule<T> }) {

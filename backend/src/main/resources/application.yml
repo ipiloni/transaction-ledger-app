@@ -106,8 +106,8 @@ ledger:
   demo-data:
     # Creates a demo account with some history on startup (skipped if the email already exists).
     enabled: ${DEMO_DATA_ENABLED:true}
-    full-name: Ignacio Piloni
-    email: ignacio.piloni@hotmail.com
+    full-name: Alex Doe
+    email: alex.doe@example.com
     password: ${DEMO_USER_PASSWORD:Ledger-Demo-2026}
 
 logging:

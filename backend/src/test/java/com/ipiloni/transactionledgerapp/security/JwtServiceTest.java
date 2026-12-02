@@ -2,8 +2,6 @@ package com.ipiloni.transactionledgerapp.security;
 
 import com.ipiloni.transactionledgerapp.config.AppProperties;
 import com.ipiloni.transactionledgerapp.config.SecurityConfigTestAccess;
-import com.ipiloni.transactionledgerapp.exception.ApiException;
-import com.ipiloni.transactionledgerapp.exception.ErrorCode;
 import com.ipiloni.transactionledgerapp.support.TestProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -94,16 +92,6 @@ class JwtServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("at least 32 bytes")
                 .hasMessageNotContaining("too-short");
-    }
-
-    @Test
-    void ownerIdOfAnInvalidSubjectIsUnauthorized() {
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject("not-a-uuid").build();
-        assertThatThrownBy(() -> JwtService.ownerId(jwt))
-                .isInstanceOfSatisfying(ApiException.class,
-                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED));
-        Jwt noSubject = Jwt.withTokenValue("t").header("alg", "HS256").claim("x", "y").build();
-        assertThatThrownBy(() -> JwtService.ownerId(noSubject)).isInstanceOf(ApiException.class);
     }
 
     @Test

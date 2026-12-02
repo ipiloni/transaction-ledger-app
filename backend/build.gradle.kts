@@ -23,7 +23,6 @@ val resilience4jVersion = "2.4.0"
 val springdocVersion = "3.2.1"
 
 dependencies {
-    implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

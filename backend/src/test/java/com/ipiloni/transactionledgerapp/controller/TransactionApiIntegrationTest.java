@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.everyItem;
@@ -113,6 +114,21 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(errorBody("VALIDATION_FAILED", 400))
                 .andExpect(jsonPath("$.message").value("amount: must have at most 0 decimal places for JPY"));
         assertThat(transactionCount()).isZero();
+    }
+
+    @Test
+    void everyInvalidFieldIsListedWithItsOwnMessage() throws Exception {
+        createTransaction(user, body("\"DEBIT\"", "-5", "\"XYZ\"", "\"Rent\"", "\"DE00 1234\""))
+                .andExpect(errorBody("VALIDATION_FAILED", 400))
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("amount", "currency", "counterpartyIban")))
+                .andExpect(jsonPath("$.errors[?(@.field == 'amount')].message", contains("must be greater than 0")));
+    }
+
+    @Test
+    void anErrorNotAboutAFieldHasNoErrorsList() throws Exception {
+        listTransactions(user, "?from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z")
+                .andExpect(errorBody("INVALID_DATE_RANGE", 400))
+                .andExpect(jsonPath("$.errors").doesNotExist());
     }
 
     @ParameterizedTest(name = "amount as {0}")
@@ -423,10 +439,17 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest(name = "query {0}")
     @ValueSource(strings = {"?page=-1", "?size=0", "?size=-5", "?size=101", "?size=abc", "?page=1.5",
             "?sort=password,asc", "?sort=createdAt", "?sort=createdAt,sideways", "?sort=id;DROP TABLE users",
-            "?from=yesterday", "?to=2026-13-01T00:00:00Z", "?from=2026-01-01", "?page=99999999999",
+            "?from=yesterday", "?to=2026-13-01T00:00:00Z", "?from=2026-01-01", "?page=99999999999", "?page=1001",
             "?to=-5000-01-01T00:00:00Z", "?direction=IN", "?direction=credit;--"})
     void invalidQueryParametersAreRejected(String query) throws Exception {
         listTransactions(user, query).andExpect(errorBody("INVALID_PARAMETER", 400));
+    }
+
+    @Test
+    void theDeepestAllowedPageIsAnEmptyPageNotAnError() throws Exception {
+        listTransactions(user, "?page=" + TransactionApi.MAX_PAGE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
     }
 
     @Test

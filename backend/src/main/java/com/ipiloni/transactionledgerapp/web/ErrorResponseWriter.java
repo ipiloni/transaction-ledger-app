@@ -3,6 +3,7 @@ package com.ipiloni.transactionledgerapp.web;
 import com.ipiloni.transactionledgerapp.exception.ApiException;
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
 import com.ipiloni.transactionledgerapp.exception.ErrorResponse;
+import com.ipiloni.transactionledgerapp.exception.FieldViolation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -15,7 +16,9 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The single place where error bodies are built and errors are logged. Used by the MVC exception
@@ -47,6 +50,19 @@ public class ErrorResponseWriter {
     /** For MVC handlers: content negotiation already succeeded, so a ResponseEntity is fine. */
     public ResponseEntity<ErrorResponse> toResponseEntity(ErrorCode code, String message,
                                                           HttpServletRequest request, Throwable cause) {
+        return toResponseEntity(code, message, List.of(), request, cause);
+    }
+
+    /** Field errors: listed in {@code errors} and joined into the message as "field: message; ...". */
+    public ResponseEntity<ErrorResponse> toResponseEntity(ErrorCode code, List<FieldViolation> violations,
+                                                          HttpServletRequest request, Throwable cause) {
+        String message = violations.stream().map(FieldViolation::text).collect(Collectors.joining("; "));
+        return toResponseEntity(code, message, violations, request, cause);
+    }
+
+    public ResponseEntity<ErrorResponse> toResponseEntity(ErrorCode code, String message,
+                                                          List<FieldViolation> violations,
+                                                          HttpServletRequest request, Throwable cause) {
         log(code, request, cause);
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(code.status())
                 .contentType(MediaType.APPLICATION_JSON);
@@ -54,7 +70,8 @@ public class ErrorResponseWriter {
         if (retryAfter != null) {
             builder.header(HttpHeaders.RETRY_AFTER, retryAfter);
         }
-        return builder.body(body(code, message));
+        return builder.body(new ErrorResponse(code.name(), code.status().value(), message, violations,
+                Instant.now(clock)));
     }
 
     /** For filters and other places outside MVC: writes the JSON body straight to the response. */
@@ -70,16 +87,13 @@ public class ErrorResponseWriter {
         if (retryAfter != null) {
             response.setHeader(HttpHeaders.RETRY_AFTER, retryAfter);
         }
-        jsonMapper.writeValue(response.getOutputStream(), body(code, message));
+        jsonMapper.writeValue(response.getOutputStream(),
+                new ErrorResponse(code.name(), code.status().value(), message, List.of(), Instant.now(clock)));
     }
 
     public void write(ErrorCode code, HttpServletRequest request, HttpServletResponse response,
                       Throwable cause) throws IOException {
         write(code, code.message(), request, response, cause);
-    }
-
-    private ErrorResponse body(ErrorCode code, String message) {
-        return new ErrorResponse(code.name(), code.status().value(), message, Instant.now(clock));
     }
 
     private static String retryAfter(ErrorCode code) {

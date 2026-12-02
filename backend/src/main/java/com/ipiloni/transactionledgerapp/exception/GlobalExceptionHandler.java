@@ -26,9 +26,12 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.core.JacksonException;
 
 import java.io.IOException;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Translates every exception raised inside Spring MVC into the uniform {@link ErrorResponse}.
@@ -50,43 +53,40 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErrorResponse> handleApi(ApiException ex, HttpServletRequest request) {
-        return writer.toResponseEntity(ex.getErrorCode(), ex.getClientMessage(), request, ex);
+        return writer.toResponseEntity(ex.getErrorCode(), ex.getClientMessage(), ex.getViolations(), request, ex);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ErrorResponse> handleBodyValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
-        String message = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
-                .sorted()
-                .distinct()
-                .collect(Collectors.joining("; "));
-        return writer.toResponseEntity(ErrorCode.VALIDATION_FAILED, message, request, ex);
+        return writer.toResponseEntity(ErrorCode.VALIDATION_FAILED, ordered(ex.getBindingResult().getFieldErrors()
+                .stream()
+                .map(error -> new FieldViolation(error.getField(), error.getDefaultMessage()))), request, ex);
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
     ResponseEntity<ErrorResponse> handleParameterValidation(HandlerMethodValidationException ex,
                                                             HttpServletRequest request) {
-        String message = ex.getParameterValidationResults().stream()
+        List<FieldViolation> violations = ordered(ex.getParameterValidationResults().stream()
                 .flatMap(result -> result.getResolvableErrors().stream()
-                        .map(error -> parameterName(result.getMethodParameter().getParameterName(), error)
-                                + ": " + error.getDefaultMessage()))
-                .sorted()
-                .distinct()
-                .collect(Collectors.joining("; "));
+                        .map(error -> new FieldViolation(
+                                parameterName(result.getMethodParameter().getParameterName(), error),
+                                error.getDefaultMessage()))));
         ErrorCode code = ex.getParameterValidationResults().stream()
                 .anyMatch(result -> result.getMethodParameter().hasParameterAnnotation(RequestBody.class))
                 ? ErrorCode.VALIDATION_FAILED
                 : ErrorCode.INVALID_PARAMETER;
-        return writer.toResponseEntity(code, message, request, ex);
+        return writer.toResponseEntity(code, violations, request, ex);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
         String field = ex.getMostSpecificCause() instanceof JacksonException jackson ? jsonPath(jackson) : "";
-        String message = field.isEmpty()
-                ? ErrorCode.MALFORMED_REQUEST.message()
-                : field + ": invalid, unexpected or unknown value";
-        return writer.toResponseEntity(ErrorCode.MALFORMED_REQUEST, message, request, ex);
+        if (field.isEmpty()) {
+            return writer.toResponseEntity(ErrorCode.MALFORMED_REQUEST, ErrorCode.MALFORMED_REQUEST.message(),
+                    request, ex);
+        }
+        return writer.toResponseEntity(ErrorCode.MALFORMED_REQUEST,
+                List.of(new FieldViolation(field, "invalid, unexpected or unknown value")), request, ex);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -96,20 +96,21 @@ public class GlobalExceptionHandler {
                 && iae.getMessage() != null && iae.getMessage().startsWith("must be one of")
                 ? iae.getMessage()
                 : "invalid value";
-        return writer.toResponseEntity(ErrorCode.INVALID_PARAMETER, safe(ex.getName()) + ": " + detail, request, ex);
+        return writer.toResponseEntity(ErrorCode.INVALID_PARAMETER,
+                List.of(new FieldViolation(safe(ex.getName()), detail)), request, ex);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex,
                                                          HttpServletRequest request) {
         return writer.toResponseEntity(ErrorCode.INVALID_PARAMETER,
-                safe(ex.getParameterName()) + ": is required", request, ex);
+                List.of(new FieldViolation(safe(ex.getParameterName()), "is required")), request, ex);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     ResponseEntity<ErrorResponse> handleMissingHeader(MissingRequestHeaderException ex, HttpServletRequest request) {
         return writer.toResponseEntity(ErrorCode.INVALID_PARAMETER,
-                safe(ex.getHeaderName()) + ": is required", request, ex);
+                List.of(new FieldViolation(safe(ex.getHeaderName()), "is required")), request, ex);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -149,6 +150,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
         return writer.toResponseEntity(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR.message(), request, ex);
+    }
+
+    /** A stable order (as the joined message reads) and no repeats when two constraints say the same. */
+    private static List<FieldViolation> ordered(Stream<FieldViolation> violations) {
+        return violations.sorted(Comparator.comparing(FieldViolation::text)).distinct().toList();
     }
 
     private static String parameterName(String declaredName, MessageSourceResolvable error) {

@@ -7,6 +7,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -26,13 +29,23 @@ class TransactionCsvTest {
                 "DE89370400440532013000", name, AT);
     }
 
+    private static byte[] bytes(TransactionResponse... rows) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            TransactionCsv.write(List.of(rows), out);
+        } catch (IOException impossible) {
+            throw new UncheckedIOException(impossible);
+        }
+        return out.toByteArray();
+    }
+
     private static String csv(TransactionResponse... rows) {
-        return new String(TransactionCsv.write(List.of(rows)), StandardCharsets.UTF_8);
+        return new String(bytes(rows), StandardCharsets.UTF_8);
     }
 
     @Test
     void startsWithABomAndAHeaderAndEndsEveryLineWithCrlf() {
-        byte[] bytes = TransactionCsv.write(List.of());
+        byte[] bytes = bytes();
         assertThat(bytes).startsWith(0xEF, 0xBB, 0xBF);
         assertThat(new String(bytes, StandardCharsets.UTF_8)).isEqualTo("﻿" + TransactionCsv.HEADER + "\r\n");
     }

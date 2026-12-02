@@ -1,13 +1,18 @@
 <script setup lang="ts">
-/** Pagination for every table: the visible range, a page size choice and previous/next. */
+/**
+ * Pagination for every table: the visible range, a page size choice and previous/next. `maxPage` is the
+ * deepest page the API serves; past it, narrowing the filters is the way on.
+ */
 import { computed } from 'vue'
 
-const props = defineProps<{ page: number; size: number; total: number; sizes: readonly number[] }>()
+const props = defineProps<{ page: number; size: number; total: number; sizes: readonly number[]; maxPage?: number }>()
 const emit = defineEmits<{ page: [page: number]; size: [size: number] }>()
 
 const from = computed(() => (props.total === 0 ? 0 : props.page * props.size + 1))
 const to = computed(() => Math.min(props.total, (props.page + 1) * props.size))
-const lastPage = computed(() => Math.max(0, Math.ceil(props.total / props.size) - 1))
+const lastPage = computed(() =>
+  Math.min(props.maxPage ?? Infinity, Math.max(0, Math.ceil(props.total / props.size) - 1)),
+)
 const number = new Intl.NumberFormat('en-GB')
 </script>
 

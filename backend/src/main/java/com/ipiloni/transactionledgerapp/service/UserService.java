@@ -40,11 +40,11 @@ public class UserService {
         User user = findUser(userId);
         if (PasswordPolicy.exceedsBcryptLimit(request.currentPassword())
                 || !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
-            throw new ApiException(ErrorCode.CURRENT_PASSWORD_INCORRECT);
+            throw ApiException.onField(ErrorCode.CURRENT_PASSWORD_INCORRECT, "currentPassword", "is incorrect");
         }
         if (request.newPassword().equals(request.currentPassword())) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED,
-                    "newPassword: must be different from the current password");
+            throw ApiException.onField(ErrorCode.VALIDATION_FAILED, "newPassword",
+                    "must be different from the current password");
         }
         PasswordPolicy.check("newPassword", request.newPassword(), user.getEmail());
         user.changePassword(passwordEncoder.encode(request.newPassword()));

@@ -3,6 +3,11 @@ package com.ipiloni.transactionledgerapp.web;
 import com.ipiloni.transactionledgerapp.dto.TransactionResponse;
 import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -33,22 +38,23 @@ public final class TransactionCsv {
     private TransactionCsv() {
     }
 
-    public static byte[] write(List<TransactionResponse> rows) {
-        StringBuilder csv = new StringBuilder(BOM.length() + HEADER.length() + rows.size() * 160);
+    /** Encodes straight into {@code out} (the response), so the file is never held as one String or byte[]. */
+    public static void write(List<TransactionResponse> rows, OutputStream out) throws IOException {
+        Writer csv = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
         csv.append(BOM).append(HEADER).append(CRLF);
         for (TransactionResponse row : rows) {
             String amount = row.amount().toPlainString();
-            csv.append(row.createdAt()).append(',')
-                    .append(row.direction()).append(',')
+            csv.append(row.createdAt().toString()).append(',')
+                    .append(row.direction().name()).append(',')
                     .append(amount).append(',')
                     .append(row.direction() == TransactionDirection.DEBIT ? "-" + amount : amount).append(',')
                     .append(row.currency()).append(',')
                     .append(text(row.description())).append(',')
                     .append(row.counterpartyIban()).append(',')
                     .append(text(row.counterpartyName())).append(',')
-                    .append(row.id()).append(CRLF);
+                    .append(row.id().toString()).append(CRLF);
         }
-        return csv.toString().getBytes(StandardCharsets.UTF_8);
+        csv.flush();
     }
 
     /** A free-text cell: neutralized if a spreadsheet would read it as a formula, quoted when needed. */

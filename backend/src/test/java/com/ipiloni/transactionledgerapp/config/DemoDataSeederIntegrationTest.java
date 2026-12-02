@@ -17,12 +17,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The seeder is off in tests, so it is built here with the real services and run explicitly. */
+/**
+ * The seeder is off in tests, so it is built here with the real services and run explicitly, with the
+ * account application.yml ships (name, email and password), so those credentials must pass every rule.
+ */
 class DemoDataSeederIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String EMAIL = "demo.user@example.com";
-    private static final String DEMO_PASSWORD = "Ledger-Demo-2026";
-
+    @Autowired
+    private LedgerProperties shipped;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -33,8 +35,9 @@ class DemoDataSeederIntegrationTest extends AbstractIntegrationTest {
     private TransactionService transactionService;
 
     private DemoDataSeeder seeder() {
+        LedgerProperties.DemoData demo = shipped.demoData();
         LedgerProperties properties = new LedgerProperties(
-                new LedgerProperties.DemoData(true, "Demo User", EMAIL, DEMO_PASSWORD));
+                new LedgerProperties.DemoData(true, demo.fullName(), demo.email(), demo.password()));
         return new DemoDataSeeder(properties, userRepository, authService, recipientService, transactionService,
                 jdbcTemplate);
     }
@@ -63,6 +66,6 @@ class DemoDataSeederIntegrationTest extends AbstractIntegrationTest {
         assertThat(count("SELECT count(DISTINCT date_trunc('month', created_at)) FROM transactions")).isGreaterThanOrEqualTo(6);
 
         mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content(credentials(EMAIL, DEMO_PASSWORD))).andExpect(status().isOk());
+                .content(credentials(shipped.demoData().email(), shipped.demoData().password()))).andExpect(status().isOk());
     }
 }

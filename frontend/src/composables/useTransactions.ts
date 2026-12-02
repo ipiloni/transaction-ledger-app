@@ -6,6 +6,8 @@ import type { Direction, Page, SortOption, Transaction, TransactionQuery } from 
 import { dayEnd, dayStart } from '@/utils/format'
 
 export const PAGE_SIZES = [10, 20, 50] as const
+/** The deepest page the API serves (TransactionApi.MAX_PAGE). */
+export const MAX_PAGE = 1000
 const SORTS: SortOption[] = ['createdAt,desc', 'createdAt,asc', 'amount,desc', 'amount,asc']
 const DEFAULTS = { page: 0, size: 20, sort: 'createdAt,desc' as SortOption, from: '', to: '', direction: '' as const }
 /** The URL says "received" / "sent"; the API says CREDIT / DEBIT. */
@@ -30,7 +32,7 @@ export function viewFromQuery(query: LocationQuery): LedgerView {
   const size = Number.parseInt(text('size'), 10)
   const sort = text('sort') as SortOption
   return {
-    page: Number.isInteger(page) && page >= 0 ? page : DEFAULTS.page,
+    page: Number.isInteger(page) && page >= 0 && page <= MAX_PAGE ? page : DEFAULTS.page,
     size: (PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULTS.size,
     sort: SORTS.includes(sort) ? sort : DEFAULTS.sort,
     from: LOCAL_DATE.test(text('from')) ? text('from') : '',

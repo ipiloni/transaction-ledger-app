@@ -4,6 +4,7 @@ import com.ipiloni.transactionledgerapp.exception.ErrorCode;
 import com.ipiloni.transactionledgerapp.exception.ErrorResponse;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverters;
+import io.swagger.v3.core.converter.ResolvedSchema;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
@@ -21,6 +22,7 @@ import org.springframework.context.annotation.Configuration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -60,10 +62,12 @@ public class OpenApiConfig {
     @Bean
     OpenApiCustomizer uniformErrorResponses() {
         return openApi -> {
-            Schema<?> errorSchema = ModelConverters.getInstance()
-                    .resolveAsResolvedSchema(new AnnotatedType(ErrorResponse.class)).schema;
+            ResolvedSchema resolved = ModelConverters.getInstance()
+                    .resolveAsResolvedSchema(new AnnotatedType(ErrorResponse.class));
+            Schema<?> errorSchema = resolved.schema;
             Schema<?> codeProperty = (Schema<?>) errorSchema.getProperties().get("code");
             codeProperty.setDescription("Stable machine-readable error code. One of: " + errorCodes());
+            resolved.referencedSchemas.forEach(openApi.getComponents()::addSchemas); // FieldViolation
             openApi.getComponents().addSchemas("ErrorResponse", errorSchema);
             markResponseFieldsRequired(openApi.getComponents().getSchemas());
             openApi.getPaths().values().forEach(path -> path.readOperations().forEach(this::addErrorResponses));
@@ -77,10 +81,15 @@ public class OpenApiConfig {
     private static void markResponseFieldsRequired(Map<String, Schema> schemas) {
         schemas.forEach((name, schema) -> {
             if (name.endsWith("Response") && schema.getProperties() != null) {
-                schema.setRequired(List.copyOf(schema.getProperties().keySet()));
+                schema.setRequired(schema.getProperties().keySet().stream()
+                        .filter(field -> !OMITTED_WHEN_EMPTY.contains(field))
+                        .toList());
             }
         });
     }
+
+    /** Response fields left out when empty (@JsonInclude NON_EMPTY): ErrorResponse.errors. */
+    private static final Set<String> OMITTED_WHEN_EMPTY = Set.of("errors");
 
     private void addErrorResponses(Operation operation) {
         ApiResponses responses = operation.getResponses();

@@ -1,8 +1,6 @@
 package com.ipiloni.transactionledgerapp.security;
 
 import com.ipiloni.transactionledgerapp.config.AppProperties;
-import com.ipiloni.transactionledgerapp.exception.ApiException;
-import com.ipiloni.transactionledgerapp.exception.ErrorCode;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -51,12 +49,8 @@ public class JwtService {
         return new IssuedToken(token, properties.ttl().toSeconds());
     }
 
-    /** Reads the owner id from an already validated token; a non-UUID subject is treated as unauthenticated. */
+    /** Reads the owner id from a validated token: the decoder only accepts UUID-shaped subjects. */
     public static UUID ownerId(Jwt jwt) {
-        try {
-            return UUID.fromString(jwt.getSubject());
-        } catch (IllegalArgumentException | NullPointerException invalidSubject) {
-            throw new ApiException(ErrorCode.UNAUTHORIZED);
-        }
+        return UUID.fromString(jwt.getSubject());
     }
 }

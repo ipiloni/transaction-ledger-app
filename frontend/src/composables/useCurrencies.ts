@@ -19,7 +19,7 @@ export function useCurrencies() {
   const minorUnits = (code: string): number | undefined =>
     currencies.value.find((currency) => currency.code === code)?.minorUnits
 
-  return { currencies: computed(() => currencies.value), minorUnits, ready: () => loading ?? Promise.resolve() }
+  return { currencies: computed(() => currencies.value), minorUnits }
 }
 
 /** Test helper: forget the cached list. */
