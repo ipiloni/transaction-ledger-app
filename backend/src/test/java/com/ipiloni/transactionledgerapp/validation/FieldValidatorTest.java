@@ -1,8 +1,11 @@
 package com.ipiloni.transactionledgerapp.validation;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.Currency;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,7 +48,7 @@ class FieldValidatorTest {
         return country + String.format("%02d", 98 - remainder) + bban;
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void checksumIsCorrectButLengthDoesNotMatchTheCountry() {
         String germanWithOneExtraDigit = withValidChecksum("DE", "3704004405320130001"); // 23 chars, DE needs 22
         assertThat(IbanValidator.hasValidChecksum(germanWithOneExtraDigit)).isTrue();
@@ -63,7 +66,7 @@ class FieldValidatorTest {
         assertThat(ibanValidator.isValid(iban, null)).isFalse();
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void registryLengthsFitTheGeneralFormat() {
         assertThat(IbanRegistry.LENGTH_BY_COUNTRY).allSatisfy((country, length) -> {
             assertThat(country).matches("[A-Z]{2}");
@@ -93,10 +96,10 @@ class FieldValidatorTest {
         assertThat(currencyValidator.isValid(code, null)).isFalse();
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void everySupportedCurrencyIsKnownToTheJvmWithMinorUnits() {
         assertThat(IsoCurrencyValidator.SUPPORTED).allSatisfy(code ->
-                assertThat(java.util.Currency.getInstance(code).getDefaultFractionDigits()).isNotNegative());
+                assertThat(Currency.getInstance(code).getDefaultFractionDigits()).isNotNegative());
     }
 
     @ParameterizedTest

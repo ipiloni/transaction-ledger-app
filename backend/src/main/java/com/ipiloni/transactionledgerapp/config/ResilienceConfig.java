@@ -5,6 +5,7 @@ import io.github.resilience4j.bulkhead.BulkheadConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.TransactionException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -70,7 +71,7 @@ public class ResilienceConfig {
                     || current instanceof RecoverableDataAccessException
                     // Commit/rollback failing at the JDBC level means the connection is gone.
                     || current instanceof TransactionSystemException
-                    || current instanceof org.hibernate.TransactionException
+                    || current instanceof TransactionException
                     || current instanceof SQLTransientException
                     || current instanceof SQLRecoverableException
                     || current instanceof SQLException sql && isConnectionState(sql.getSQLState())) {

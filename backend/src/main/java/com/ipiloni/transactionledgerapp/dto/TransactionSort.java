@@ -6,27 +6,34 @@ import java.util.Arrays;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import static org.springframework.data.domain.Sort.Order.asc;
+import static org.springframework.data.domain.Sort.Order.desc;
+
 /**
  * Whitelisted sort options for the history endpoint, in the familiar "field,direction" format.
- * The unique id is always appended as a tiebreaker so pagination is deterministic.
+ * <p>
+ * Ordering by amount compares what each transaction did to the balance (received money is positive,
+ * sent money negative), and only within one currency: 120 USD is neither more nor less than 100 EUR
+ * without an exchange rate, so the rows come grouped by currency (alphabetically) and ordered inside it.
+ * <p>
+ * Every order ends in a full tiebreaker (newest first, then the unique id), so equal amounts read in date
+ * order and pagination is deterministic.
  */
 public enum TransactionSort {
 
-    CREATED_AT_DESC("createdAt,desc", Sort.Direction.DESC, "createdAt"),
-    CREATED_AT_ASC("createdAt,asc", Sort.Direction.ASC, "createdAt"),
-    AMOUNT_DESC("amount,desc", Sort.Direction.DESC, "amount"),
-    AMOUNT_ASC("amount,asc", Sort.Direction.ASC, "amount");
+    CREATED_AT_DESC("createdAt,desc", Sort.by(desc("createdAt"), desc("id"))),
+    CREATED_AT_ASC("createdAt,asc", Sort.by(asc("createdAt"), asc("id"))),
+    AMOUNT_DESC("amount,desc", Sort.by(asc("currency"), desc("signedAmount"), desc("createdAt"), desc("id"))),
+    AMOUNT_ASC("amount,asc", Sort.by(asc("currency"), asc("signedAmount"), desc("createdAt"), desc("id")));
 
     public static final String DEFAULT = "createdAt,desc";
 
     private final String value;
-    private final Sort.Direction direction;
-    private final String property;
+    private final Sort sort;
 
-    TransactionSort(String value, Sort.Direction direction, String property) {
+    TransactionSort(String value, Sort sort) {
         this.value = value;
-        this.direction = direction;
-        this.property = property;
+        this.sort = sort;
     }
 
     public String value() {
@@ -34,7 +41,7 @@ public enum TransactionSort {
     }
 
     public Sort toSort() {
-        return Sort.by(direction, property).and(Sort.by(direction, "id"));
+        return sort;
     }
 
     public static Optional<TransactionSort> parse(String raw) {

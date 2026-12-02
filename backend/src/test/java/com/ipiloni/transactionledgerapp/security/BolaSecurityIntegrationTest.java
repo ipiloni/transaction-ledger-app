@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -113,7 +114,7 @@ class BolaSecurityIntegrationTest extends AbstractIntegrationTest {
                         .header("Idempotency-Key", "shared-key-123").contentType(MediaType.APPLICATION_JSON)
                         .content(transactionJson("1", "EUR")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(org.hamcrest.Matchers.not(aliceId)));
+                .andExpect(jsonPath("$.id").value(not(aliceId)));
     }
 
     @Test

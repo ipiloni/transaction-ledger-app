@@ -71,6 +71,11 @@ public class Transaction implements Persistable<UUID> {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Computed by the database (+amount received, -amount sent); mapped only so queries can sort on it. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "signed_amount", insertable = false, updatable = false, precision = 19, scale = 4)
+    private BigDecimal signedAmount;
+
     public Transaction(User user, TransactionDirection direction, BigDecimal amount, String currency,
                        String description, String counterpartyIban, String counterpartyName,
                        String idempotencyKey, String requestHash) {

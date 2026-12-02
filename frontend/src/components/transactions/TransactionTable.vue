@@ -41,8 +41,13 @@ const sortState = computed<SortState>(() => {
   return { field, direction: direction === 'asc' ? 'asc' : 'desc' }
 })
 
-/** Day groups only make sense when rows are in date order. */
-const groupBy = computed(() => (sortState.value.field === 'createdAt' ? (row: Transaction) => dayLabel(row.createdAt) : undefined))
+/**
+ * In date order rows group by day, like a statement. In amount order the server sorts within each
+ * currency (amounts in different currencies are not comparable), so rows group by currency.
+ */
+const groupBy = computed(() =>
+  sortState.value.field === 'createdAt' ? (row: Transaction) => dayLabel(row.createdAt) : (row: Transaction) => row.currency,
+)
 
 /**
  * Each click on a column: ascending, then descending, then back to the normal order (newest first).
@@ -80,7 +85,7 @@ const emptyText = computed(() =>
     @retry="emit('retry')"
   >
     <template #cell-createdAt="{ row }">
-      <span class="num text-muted">{{ groupBy ? formatTime(row.createdAt) : dayLabel(row.createdAt) }}</span>
+      <span class="num text-muted">{{ sortState.field === 'createdAt' ? formatTime(row.createdAt) : dayLabel(row.createdAt) }}</span>
     </template>
     <template #cell-description="{ row }">
       <span class="block min-w-0">

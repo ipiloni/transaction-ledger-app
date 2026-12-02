@@ -52,6 +52,10 @@ public interface TransactionApi {
     int MAX_PAGE_SIZE = 100;
     String CSV = "text/csv";
 
+    String SORT_DESCRIPTION = "Sort field and direction. `amount` orders by the signed amount (received positive, "
+            + "sent negative) within each currency, currencies alphabetically, since amounts in different "
+            + "currencies are not comparable without an exchange rate. Ties are broken newest first.";
+
     @Operation(summary = "Record a transaction",
             description = """
                     Records a transaction owned by the authenticated user; the owner can never be set by the \
@@ -103,7 +107,7 @@ public interface TransactionApi {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @Parameter(description = "Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted")
             @RequestParam(required = false) TransactionDirection direction,
-            @Parameter(description = "Sort field and direction", schema = @Schema(type = "string",
+            @Parameter(description = SORT_DESCRIPTION, schema = @Schema(type = "string",
                     allowableValues = {"createdAt,desc", "createdAt,asc", "amount,desc", "amount,asc"},
                     defaultValue = TransactionSort.DEFAULT))
             @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort);
@@ -132,7 +136,7 @@ public interface TransactionApi {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @Parameter(description = "Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted")
             @RequestParam(required = false) TransactionDirection direction,
-            @Parameter(description = "Sort field and direction", schema = @Schema(type = "string",
+            @Parameter(description = SORT_DESCRIPTION, schema = @Schema(type = "string",
                     allowableValues = {"createdAt,desc", "createdAt,asc", "amount,desc", "amount,asc"},
                     defaultValue = TransactionSort.DEFAULT))
             @RequestParam(defaultValue = TransactionSort.DEFAULT) TransactionSort sort);

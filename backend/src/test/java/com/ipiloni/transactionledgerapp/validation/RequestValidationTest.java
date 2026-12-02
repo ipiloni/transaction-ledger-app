@@ -1,6 +1,7 @@
 package com.ipiloni.transactionledgerapp.validation;
 
 import com.ipiloni.transactionledgerapp.dto.CreateTransactionRequest;
+import com.ipiloni.transactionledgerapp.dto.LoginRequest;
 import com.ipiloni.transactionledgerapp.dto.RegisterRequest;
 import com.ipiloni.transactionledgerapp.dto.TransactionSort;
 import com.ipiloni.transactionledgerapp.entity.TransactionDirection;
@@ -182,7 +183,7 @@ class RequestValidationTest {
 
         assertThat(decomposed.password()).isEqualTo(composed.password()).startsWith(" ").endsWith(" ");
         assertThat(fullWidth.password()).isEqualTo("password-123456");
-        assertThat(new com.ipiloni.transactionledgerapp.dto.LoginRequest("a@b.cc", " Contraseña-segura ").password())
+        assertThat(new LoginRequest("a@b.cc", " Contraseña-segura ").password())
                 .isEqualTo(composed.password());
     }
 

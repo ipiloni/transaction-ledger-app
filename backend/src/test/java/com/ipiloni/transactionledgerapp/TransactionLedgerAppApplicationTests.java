@@ -3,8 +3,12 @@ package com.ipiloni.transactionledgerapp;
 import com.ipiloni.transactionledgerapp.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,7 +46,7 @@ class TransactionLedgerAppApplicationTests extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(yaml).startsWith("openapi: 3.0.").contains("/api/v1/transactions").contains("ErrorResponse");
-        java.nio.file.Files.writeString(java.nio.file.Path.of("..", "openapi.yaml"), yaml);
+        Files.writeString(Path.of("..", "openapi.yaml"), yaml);
     }
 
     @Test
@@ -65,6 +69,6 @@ class TransactionLedgerAppApplicationTests extends AbstractIntegrationTest {
                 .andExpect(header().string("X-Request-Id", "client-supplied-123"));
         mockMvc.perform(get("/actuator/health").header("X-Request-Id", "bad id\r\ninjected"))
                 .andExpect(header().string("X-Request-Id",
-                        org.hamcrest.Matchers.matchesPattern("^[0-9a-f-]{36}$")));
+                        matchesPattern("^[0-9a-f-]{36}$")));
     }
 }

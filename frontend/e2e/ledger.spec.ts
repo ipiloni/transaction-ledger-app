@@ -115,10 +115,11 @@ test('records transactions that appear without a reload, then sorts, filters and
     : page.getByRole('group', { name: 'Sort by' }).getByRole('button', { name: /Amount/ })
   await amountSort.click()
   await expect(page).toHaveURL(/sort=amount%2Casc|sort=amount,asc/)
-  await expect(rowsText(page).first()).toHaveText('Flat rent') // 1250 is the smallest figure
+  // Per currency (EUR, then JPY), by what each did to the balance: −1,250 < +3,480; JPY is not compared to EUR.
+  await expect(rowsText(page)).toHaveText(['Flat rent', 'Salary', 'Train ticket'])
   await amountSort.click()
   await expect(page).toHaveURL(/sort=amount%2Cdesc|sort=amount,desc/)
-  await expect(rowsText(page).first()).toHaveText('Train ticket') // 9800 JPY is the largest figure
+  await expect(rowsText(page)).toHaveText(['Salary', 'Flat rent', 'Train ticket'])
 
   // Only what was received, then everything again.
   await page.locator('fieldset label', { hasText: /^Received$/ }).click()
@@ -148,7 +149,7 @@ test('records transactions that appear without a reload, then sorts, filters and
 
   // The state survives a reload because it lives in the URL and the session in the cookie.
   await page.reload()
-  await expect(rowsText(page).first()).toHaveText('Train ticket')
+  await expect(rowsText(page)).toHaveText(['Salary', 'Flat rent', 'Train ticket'])
 
   // The saved recipient is ready for the next transaction, from Recipients or from Home.
   await page.goto('/recipients')

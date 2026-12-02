@@ -39,6 +39,16 @@ CREATE TABLE IF NOT EXISTS transactions (
 CREATE INDEX IF NOT EXISTS ix_transactions_user_created
     ON transactions (user_id, created_at DESC, id DESC);
 
+-- The amount as it moves the balance: positive when received, negative when sent. Derived by the
+-- database, so it can never disagree with direction and amount. Added with ALTER so that databases
+-- created before it get it on the next start.
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS signed_amount NUMERIC(19,4)
+    GENERATED ALWAYS AS (CASE WHEN direction = 'CREDIT' THEN amount ELSE -amount END) STORED;
+
+-- Order by amount: amounts are only comparable within one currency, so the order is per currency.
+CREATE INDEX IF NOT EXISTS ix_transactions_user_currency_signed
+    ON transactions (user_id, currency, signed_amount DESC, created_at DESC, id DESC);
+
 -- One idempotency key per user; keys of different users never collide.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_transactions_user_idempotency_key
     ON transactions (user_id, idempotency_key)

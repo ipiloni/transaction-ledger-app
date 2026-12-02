@@ -1,12 +1,15 @@
 package com.ipiloni.transactionledgerapp.security;
 
 import com.ipiloni.transactionledgerapp.support.AbstractIntegrationTest;
+import com.ipiloni.transactionledgerapp.validation.IsoCurrencyValidator;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
@@ -127,10 +130,9 @@ class CookieSessionIntegrationTest extends AbstractIntegrationTest {
     void currenciesComeFromTheSameAllowlistTheValidatorUses() throws Exception {
         var currencies = json(mockMvc.perform(get("/api/v1/currencies").cookie(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(com.ipiloni.transactionledgerapp.validation.IsoCurrencyValidator
-                        .supportedCodes().size())))
+                .andExpect(jsonPath("$", hasSize(IsoCurrencyValidator.supportedCodes().size())))
                 .andExpect(jsonPath("$[0].code").value("AED")));
-        java.util.Map<String, Integer> minorUnits = new java.util.HashMap<>();
+        Map<String, Integer> minorUnits = new HashMap<>();
         currencies.forEach(currency -> minorUnits.put(currency.get("code").asString(), currency.get("minorUnits").asInt()));
         assertThat(minorUnits).containsEntry("EUR", 2).containsEntry("JPY", 0).containsEntry("KWD", 3)
                 .containsEntry("CLF", 4).doesNotContainKey("DEM");

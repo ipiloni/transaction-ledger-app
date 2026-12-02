@@ -7,12 +7,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 
+import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.everyItem;
@@ -306,7 +312,7 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.message").value(containsString("idempotencyKey")));
     }
 
-    private org.springframework.test.web.servlet.ResultActions createWithKey(String key, String body) throws Exception {
+    private ResultActions createWithKey(String key, String body) throws Exception {
         return mockMvc.perform(post("/api/v1/transactions").header("Authorization", user.bearer())
                 .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body));
     }
@@ -351,6 +357,45 @@ class TransactionApiIntegrationTest extends AbstractIntegrationTest {
         listTransactions(user, "?sort=createdAt,asc").andExpect(jsonPath("$.content[0].id").value(older.toString()));
         listTransactions(user, "?sort=amount,desc").andExpect(jsonPath("$.content[0].id").value(newer.toString()));
         listTransactions(user, "?sort=AMOUNT,ASC").andExpect(jsonPath("$.content[0].id").value(older.toString()));
+    }
+
+    /** A row with every field that matters to the order, named after itself in the description. */
+    private void seed(String name, String direction, String amount, String currency, String createdAt) {
+        jdbcTemplate.update("""
+                        INSERT INTO transactions (id, user_id, direction, amount, currency, description,
+                                                  counterparty_iban, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                UUID.randomUUID(), user.id(), direction, new BigDecimal(amount), currency, name, VALID_IBAN,
+                Timestamp.from(Instant.parse(createdAt)));
+    }
+
+    @Test
+    void amountOrdersBySignedAmountWithinEachCurrencyAndBreaksTiesNewestFirst() throws Exception {
+        seed("salary-oct", "CREDIT", "2850.00", "EUR", "2026-10-02T09:00:00Z");
+        seed("salary-nov", "CREDIT", "2850.00", "EUR", "2026-11-01T09:00:00Z");
+        seed("rent", "DEBIT", "950.00", "EUR", "2026-11-30T09:00:00Z");
+        seed("freelance", "CREDIT", "640.00", "EUR", "2026-11-12T09:00:00Z");
+        seed("groceries", "DEBIT", "88.25", "EUR", "2026-07-14T09:00:00Z");
+        seed("course", "DEBIT", "120.00", "USD", "2026-10-18T09:00:00Z");
+        seed("refund", "CREDIT", "5.00", "GBP", "2026-09-01T09:00:00Z");
+
+        listTransactions(user, "?sort=amount,desc").andExpect(jsonPath("$.content[*].description",
+                contains("salary-nov", "salary-oct", "freelance", "groceries", "rent", "refund", "course")));
+        listTransactions(user, "?sort=amount,asc").andExpect(jsonPath("$.content[*].description",
+                contains("rent", "groceries", "freelance", "salary-nov", "salary-oct", "refund", "course")));
+    }
+
+    @Test
+    void pagesSortedByEqualAmountsNeverRepeatOrSkipARow() throws Exception {
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < 25; i++) {
+            insertTransaction(user.id(), "10", Instant.parse("2026-01-01T00:00:00Z").plusSeconds(i % 5));
+        }
+        for (int page = 0; page < 3; page++) {
+            JsonNode body = json(listTransactions(user, "?sort=amount,desc&size=10&page=" + page));
+            body.get("content").forEach(row -> assertThat(seen.add(row.get("id").asString())).isTrue());
+        }
+        assertThat(seen).hasSize(25);
     }
 
     @Test
