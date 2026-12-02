@@ -182,7 +182,7 @@ class TransactionServiceTest {
                 "Rent", IBAN, null, "key-12345", TransactionService.requestHash(request, new BigDecimal("10.00")));
         when(userRepository.getReferenceById(OWNER)).thenReturn(owner);
         when(transactionRepository.findByUserIdAndIdempotencyKey(OWNER, "key-12345"))
-                .thenReturn(Optional.empty(), Optional.of(winner));
+                .thenReturn(Optional.empty()).thenReturn(Optional.of(winner));
         when(transactionRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
 
         TransactionService.CreationResult result = service.create(OWNER, "key-12345", request);

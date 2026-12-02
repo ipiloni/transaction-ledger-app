@@ -86,7 +86,7 @@ defineExpose({ props })
           aria-modal="true"
           :aria-labelledby="titleId"
           :aria-describedby="description ? descriptionId : undefined"
-          class="pointer-events-auto flex max-h-[92dvh] w-full flex-col overflow-y-auto overflow-x-hidden rounded-t-card bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-float sm:max-w-lg sm:rounded-card"
+          class="pointer-events-auto flex max-h-[92dvh] w-full flex-col overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-card bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-float sm:max-w-lg sm:rounded-card"
           :class="tall && 'min-h-[80dvh] sm:min-h-0'"
         >
           <header class="mb-6 flex items-start justify-between gap-4">

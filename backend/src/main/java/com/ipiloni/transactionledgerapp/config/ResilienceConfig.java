@@ -77,6 +77,7 @@ public class ResilienceConfig {
                     || current instanceof SQLException sql && isConnectionState(sql.getSQLState())) {
                 return true;
             }
+            // An exception may override getCause() to return itself; stop instead of looping forever.
             if (current.getCause() == current) {
                 break;
             }

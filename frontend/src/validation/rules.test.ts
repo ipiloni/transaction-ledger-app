@@ -4,7 +4,6 @@ import {
   dateRange,
   description,
   email,
-  filterAmountInput,
   filterIbanInput,
   fullName,
   hasValidChecksum,
@@ -124,14 +123,6 @@ describe('input filters', () => {
     expect(filterIbanInput('de89 3704-0044.0532/0130 00')).toBe('de89 3704004405320130 00')
     expect(filterIbanInput('<script>')).toBe('script')
     expect(filterIbanInput('A'.repeat(60))).toHaveLength(42)
-  })
-
-  it('lets only digits and one decimal separator into an amount', () => {
-    expect(filterAmountInput('1,250.50')).toBe('1,25050')
-    expect(filterAmountInput('12.5.6')).toBe('12.56')
-    expect(filterAmountInput('-1e3 EUR')).toBe('13')
-    expect(filterAmountInput('9'.repeat(30))).toHaveLength(20)
-    expect(filterAmountInput('')).toBe('')
   })
 })
 

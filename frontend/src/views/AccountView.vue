@@ -53,7 +53,6 @@ async function onSubmit() {
     <h1 class="text-2xl font-medium tracking-tight">Account</h1>
     <p class="mt-1 text-muted">Signed in as {{ auth.user?.email }}</p>
 
-
     <section class="mt-8 grid gap-6 border-t border-line pt-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" aria-labelledby="profile-title">
       <div>
         <h2 id="profile-title" class="text-base font-medium">Profile</h2>

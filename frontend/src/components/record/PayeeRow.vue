@@ -31,7 +31,7 @@ const initials = computed(() =>
     <span class="min-w-0 flex-1">
       <span class="flex items-center gap-2">
         <span class="truncate font-medium">{{ name || 'Not saved' }}</span>
-        <span v-if="tag" class="shrink-0 rounded-chip bg-ink/5 px-1.5 py-0.5 text-[11px] leading-none text-muted">{{ tag }}</span>
+        <span v-if="tag" class="shrink-0 rounded-chip bg-ink/5 px-1.5 py-0.5 text-xs leading-none text-muted">{{ tag }}</span>
       </span>
       <span class="block truncate font-mono text-xs text-muted">{{ groupIban(iban) }}</span>
     </span>

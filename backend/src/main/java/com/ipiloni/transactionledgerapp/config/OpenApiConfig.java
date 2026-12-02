@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.OpenAPIDefinition;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -20,7 +21,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -42,7 +42,8 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
                 **Ownership:** every transaction belongs to the authenticated user. No endpoint accepts \
                 a user id; data of other users is never visible (foreign ids return 404).
 
-                **Errors:** every error has the same body: `code`, `statusCode`, `message`, `timestamp`. \
+                **Errors:** every error has the same body: `code`, `statusCode`, `message`, `timestamp`, \
+                plus `errors` (one entry per rejected field) when the error concerns specific fields. \
                 Clients should branch on `code`. The `X-Request-Id` response header correlates a \
                 request with server logs."""))
 @SecurityScheme(name = OpenApiConfig.BEARER_AUTH, type = SecuritySchemeType.HTTP, scheme = "bearer",
@@ -69,7 +70,7 @@ public class OpenApiConfig {
             codeProperty.setDescription("Stable machine-readable error code. One of: " + errorCodes());
             resolved.referencedSchemas.forEach(openApi.getComponents()::addSchemas); // FieldViolation
             openApi.getComponents().addSchemas("ErrorResponse", errorSchema);
-            markResponseFieldsRequired(openApi.getComponents().getSchemas());
+            markResponseFieldsRequired(openApi.getComponents());
             openApi.getPaths().values().forEach(path -> path.readOperations().forEach(this::addErrorResponses));
         };
     }
@@ -78,8 +79,9 @@ public class OpenApiConfig {
      * Response records always carry every field, so the contract says so: generated clients (the
      * frontend's TypeScript types) then get non-optional fields instead of guarding against absent ones.
      */
-    private static void markResponseFieldsRequired(Map<String, Schema> schemas) {
-        schemas.forEach((name, schema) -> {
+    private static void markResponseFieldsRequired(Components components) {
+        components.getSchemas().forEach((name, raw) -> {
+            Schema<?> schema = raw; // springdoc keeps its schemas in a raw map
             if (name.endsWith("Response") && schema.getProperties() != null) {
                 schema.setRequired(schema.getProperties().keySet().stream()
                         .filter(field -> !OMITTED_WHEN_EMPTY.contains(field))

@@ -53,7 +53,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -74,7 +73,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, ErrorResponseAuthenticationHandlers errorHandlers,
                                             ErrorResponseWriter errorWriter, ClientRateLimiter rateLimiter,
                                             CorsConfigurationSource corsConfigurationSource,
-                                            AppProperties properties) throws Exception {
+                                            AppProperties properties) {
         http
                 // CSRF is applied by our own filter (see CsrfProtection for why http.csrf() is not used): only
                 // state-changing requests authenticated by the session cookie need a token; Bearer clients
@@ -143,11 +142,12 @@ public class SecurityConfig {
                 .build();
         JwtTimestampValidator timestamps = new JwtTimestampValidator(CLOCK_SKEW);
         timestamps.setClock(clock);
+        timestamps.setAllowEmptyExpiryClaim(false);
+        // JwtClaimValidator rejects a missing claim before calling the predicate.
         OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
                 timestamps,
                 new JwtIssuerValidator(properties.jwt().issuer()),
-                new JwtClaimValidator<String>(JwtClaimNames.SUB, subject -> subject != null && UUID_SHAPE.matcher(subject).matches()),
-                new JwtClaimValidator<Object>(JwtClaimNames.EXP, expiry -> expiry != null));
+                new JwtClaimValidator<String>(JwtClaimNames.SUB, subject -> UUID_SHAPE.matcher(subject).matches()));
         decoder.setJwtValidator(validator);
         return decoder;
     }

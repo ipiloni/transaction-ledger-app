@@ -42,6 +42,12 @@ const activeColumn = computed(() => {
 
 <template>
   <div class="min-h-dvh">
+    <a
+      href="#main"
+      class="sr-only z-50 rounded-control bg-surface px-3 py-2 font-medium shadow-float focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+    >
+      Skip to content
+    </a>
     <header class="sticky top-0 z-30 border-b border-line bg-ground/95 backdrop-blur-sm">
       <div class="mx-auto flex h-14 max-w-[1152px] items-center justify-between gap-6 px-5 sm:px-6 lg:h-16">
         <div class="flex items-center gap-8">
@@ -67,7 +73,7 @@ const activeColumn = computed(() => {
 
     <!-- The stage for screen transitions: a leaving screen is positioned over it, and anything that
          slides past the sides is clipped so the page never scrolls sideways. -->
-    <main class="mx-auto max-w-[1152px] overflow-x-clip px-5 pt-6 pb-32 sm:px-6 lg:pt-8 lg:pb-16">
+    <main id="main" tabindex="-1" class="mx-auto outline-none max-w-[1152px] overflow-x-clip px-5 pt-6 pb-32 sm:px-6 lg:pt-8 lg:pb-16">
       <div class="relative">
         <slot />
       </div>
@@ -127,7 +133,7 @@ const activeColumn = computed(() => {
 @reference '@/styles/theme.css';
 
 .tab {
-  @apply flex flex-col items-center justify-center gap-1 text-[11px] leading-none font-medium text-muted transition-colors duration-(--duration-slow);
+  @apply flex flex-col items-center justify-center gap-1 text-xs leading-none font-medium text-muted transition-colors duration-(--duration-slow);
 }
 .tab-active {
   @apply text-ink;

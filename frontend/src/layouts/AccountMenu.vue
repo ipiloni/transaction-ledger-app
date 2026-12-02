@@ -53,7 +53,7 @@ async function signOut() {
       type="button"
       class="flex h-9 items-center gap-1.5 rounded-full pr-1.5 pl-0.5 transition-colors duration-(--duration-fast) hover:bg-hover"
       :aria-expanded="open"
-      aria-haspopup="menu"
+      aria-controls="account-menu"
       aria-label="Account menu"
       @click="open = !open"
     >
@@ -63,7 +63,7 @@ async function signOut() {
     <Transition name="rise">
       <div
         v-if="open"
-        role="menu"
+        id="account-menu"
         class="absolute top-11 right-0 z-40 w-64 rounded-card border border-line bg-surface p-1.5 shadow-float"
       >
         <div class="px-2.5 py-2">
@@ -73,7 +73,6 @@ async function signOut() {
         <div class="my-1 h-px bg-rule" />
         <RouterLink
           :to="{ name: 'account' }"
-          role="menuitem"
           class="flex h-9 items-center gap-2.5 rounded-control px-2.5 hover:bg-hover"
         >
           <AppIcon name="account" :size="18" class="text-muted" />
@@ -81,7 +80,6 @@ async function signOut() {
         </RouterLink>
         <button
           type="button"
-          role="menuitem"
           class="flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 hover:bg-hover disabled:opacity-60"
           :disabled="signingOut"
           @click="signOut"

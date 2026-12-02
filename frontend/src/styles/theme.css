@@ -42,6 +42,11 @@
   /* ---- Type --------------------------------------------------------------------------------- */
   --font-sans: 'Geist Variable', system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;  /* IBANs and IDs only */
+  /* Tailwind's text sizes are rem-based for a 16px root; the root here is 14px, so the small sizes are
+     pinned to what their names promise: buttons (text-sm) match body text and nothing drops below 12px. */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
 
   /* ---- Shape ---------------------------------------------------------------------------------- */
   --radius-card: 8px;

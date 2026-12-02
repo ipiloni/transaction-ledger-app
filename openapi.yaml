@@ -432,7 +432,7 @@ info:
 
     **Ownership:** every transaction belongs to the authenticated user. No endpoint accepts a user id; data of other users is never visible (foreign ids return 404).
 
-    **Errors:** every error has the same body: `code`, `statusCode`, `message`, `timestamp`. Clients should branch on `code`. The `X-Request-Id` response header correlates a request with server logs.
+    **Errors:** every error has the same body: `code`, `statusCode`, `message`, `timestamp`, plus `errors` (one entry per rejected field) when the error concerns specific fields. Clients should branch on `code`. The `X-Request-Id` response header correlates a request with server logs.
   title: Transaction Ledger API
   version: v1
 openapi: 3.0.1

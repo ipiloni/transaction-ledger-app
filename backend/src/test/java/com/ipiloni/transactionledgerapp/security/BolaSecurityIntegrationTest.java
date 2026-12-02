@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -191,6 +192,12 @@ class BolaSecurityIntegrationTest extends AbstractIntegrationTest {
     void tokenWithoutUuidSubjectIsRejected() throws Exception {
         expectUnauthorized(sign(claims -> claims.subject("alice@example.com")));
         expectUnauthorized(sign(claims -> claims.subject("' OR '1'='1")));
+    }
+
+    @Test
+    void tokenWithoutSubjectOrExpiryIsRejected() throws Exception {
+        expectUnauthorized(sign(claims -> claims.claims(map -> map.remove(JwtClaimNames.SUB))));
+        expectUnauthorized(sign(claims -> claims.claims(map -> map.remove(JwtClaimNames.EXP))));
     }
 
     @Test

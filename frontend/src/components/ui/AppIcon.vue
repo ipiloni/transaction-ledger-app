@@ -5,22 +5,19 @@
  * row it is centred by the row, which is what keeps icons and text aligned in every bar and button.
  */
 export type IconName =
-  | 'home' | 'activity' | 'send' | 'received' | 'recipients' | 'account' | 'plus' | 'copy' | 'check'
-  | 'close' | 'chevron-left' | 'chevron-right' | 'search' | 'sign-out' | 'trash' | 'bank' | 'eye' | 'eye-off' | 'calendar'
+  | 'home' | 'activity' | 'received' | 'recipients' | 'account' | 'plus' | 'check'
+  | 'chevron-left' | 'chevron-right' | 'search' | 'sign-out' | 'trash' | 'bank' | 'eye' | 'eye-off' | 'calendar'
   | 'sort' | 'arrow-up' | 'arrow-down' | 'download'
 
 const PATHS: Record<IconName, string> = {
   home: 'M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z',
   activity: 'M5 7h14M5 12h14M5 17h9',
-  send: 'M7 17 17 7M9 7h8v8',
   received: 'M17 7 7 17M15 17H7V9',
   recipients:
     'M15.5 19.5v-1.5a3.5 3.5 0 0 0-3.5-3.5H6.5A3.5 3.5 0 0 0 3 18v1.5M12.5 8a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 0 1 6.5 0zM21 19.5v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.9a3.25 3.25 0 0 1 0 6.2',
   account: 'M19 20v-1.5a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4V20M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z',
   plus: 'M12 5v14M5 12h14',
-  copy: 'M9 9h10v10H9zM15 9V5H5v10h4',
   check: 'm5 12.5 4.5 4.5L19 7.5',
-  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   'chevron-left': 'm14.5 6-6 6 6 6',
   'chevron-right': 'm9.5 6 6 6-6 6',
   search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM20 20l-4-4',

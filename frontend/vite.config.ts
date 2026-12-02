@@ -11,8 +11,7 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    port: 5173,
-    proxy: { '/api': { target: process.env.API_URL ?? 'http://localhost:8080', changeOrigin: false } },
+    proxy: { '/api': process.env.API_URL ?? 'http://localhost:8080' },
   },
   test: {
     environment: 'jsdom',
