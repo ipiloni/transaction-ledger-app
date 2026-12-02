@@ -46,8 +46,7 @@ public class RecipientService {
         if (recipientRepository.findByUserIdAndIban(ownerId, request.iban()).isPresent()) {
             throw new ApiException(ErrorCode.RECIPIENT_ALREADY_SAVED);
         }
-        // ponytail: count-then-insert lets simultaneous saves overshoot the cap by a few; it bounds storage,
-        // not money. Lock the owner row first if it ever has to be exact.
+        // Count-then-insert: simultaneous saves can overshoot the cap by a few. The cap bounds storage, not money.
         if (recipientRepository.countByUserId(ownerId) >= MAX_RECIPIENTS) {
             throw new ApiException(ErrorCode.RECIPIENT_LIMIT_REACHED);
         }

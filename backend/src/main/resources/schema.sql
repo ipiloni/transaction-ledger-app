@@ -50,7 +50,6 @@ ALTER TABLE transactions ADD COLUMN IF NOT EXISTS signed_amount NUMERIC(19,4)
 -- ix_transactions_user_created. Measured with 200,000 rows for one user: about 70 ms per page, the same
 -- order as the page count, and an index could only serve one of the two directions. Dropped from
 -- databases created before this decision.
--- ponytail: sort cost grows with one user's history. Add (user_id, currency, signed_amount DESC, created_at DESC, id DESC) if single accounts reach that size.
 DROP INDEX IF EXISTS ix_transactions_user_currency_signed;
 
 -- One idempotency key per user; keys of different users never collide.
