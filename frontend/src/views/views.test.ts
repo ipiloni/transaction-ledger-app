@@ -259,6 +259,17 @@ describe('activity', () => {
     expect(text).toContain('1–2 of 2')
   })
 
+  it('groups rows by currency in amount order and shows each row its date', async () => {
+    const course: Transaction = { ...rent, id: 't2', amount: '120.00', currency: 'USD', description: 'Online course' }
+    vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([salary, rent, course]))
+    await openApp('/activity?sort=amount,desc')
+    await flushPromises()
+
+    const groups = wrapper!.findAll('tbody th[scope="rowgroup"]').map((header) => header.text())
+    expect(groups).toEqual(['EUR', 'USD'])
+    expect(wrapper!.find('tbody td').text()).toBe('Today')
+  })
+
   it('sorts, filters and pages through the URL, and the server does the work', async () => {
     const list = vi.spyOn(transactionsApi, 'list').mockResolvedValue(page([rent], 45))
     const { router } = await openApp('/activity')

@@ -136,7 +136,10 @@ paths:
           - CREDIT
       - name: sort
         in: query
-        description: Sort field and direction
+        description: "Sort field and direction. `amount` orders by the signed amount\
+          \ (received positive, sent negative) within each currency, currencies alphabetically,\
+          \ since amounts in different currencies are not comparable without an exchange\
+          \ rate. Ties are broken newest first."
         required: false
         schema:
           type: string
@@ -762,7 +765,10 @@ paths:
           - CREDIT
       - name: sort
         in: query
-        description: Sort field and direction
+        description: "Sort field and direction. `amount` orders by the signed amount\
+          \ (received positive, sent negative) within each currency, currencies alphabetically,\
+          \ since amounts in different currencies are not comparable without an exchange\
+          \ rate. Ties are broken newest first."
         required: false
         schema:
           type: string

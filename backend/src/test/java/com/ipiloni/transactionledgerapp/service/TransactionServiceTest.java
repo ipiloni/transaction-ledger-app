@@ -235,8 +235,8 @@ class TransactionServiceTest {
                 eq(TransactionService.MIN_CREATED_AT), eq(TransactionService.MAX_CREATED_AT), pageable.capture());
         assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
         assertThat(pageable.getValue().getPageSize()).isEqualTo(30);
-        assertThat(pageable.getValue().getSort())
-                .isEqualTo(Sort.by(Sort.Direction.ASC, "amount").and(Sort.by(Sort.Direction.ASC, "id")));
+        assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(Sort.Order.asc("currency"),
+                Sort.Order.asc("signedAmount"), Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
     }
 
     @Test

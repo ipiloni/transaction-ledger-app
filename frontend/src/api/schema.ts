@@ -635,7 +635,7 @@ export interface operations {
                 to?: string;
                 /** @description Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted */
                 direction?: "DEBIT" | "CREDIT";
-                /** @description Sort field and direction */
+                /** @description Sort field and direction. `amount` orders by the signed amount (received positive, sent negative) within each currency, currencies alphabetically, since amounts in different currencies are not comparable without an exchange rate. Ties are broken newest first. */
                 sort?: "createdAt,desc" | "createdAt,asc" | "amount,desc" | "amount,asc";
             };
             header?: never;
@@ -1385,7 +1385,7 @@ export interface operations {
                 to?: string;
                 /** @description Only received (CREDIT) or only sent (DEBIT) transactions; both when omitted */
                 direction?: "DEBIT" | "CREDIT";
-                /** @description Sort field and direction */
+                /** @description Sort field and direction. `amount` orders by the signed amount (received positive, sent negative) within each currency, currencies alphabetically, since amounts in different currencies are not comparable without an exchange rate. Ties are broken newest first. */
                 sort?: "createdAt,desc" | "createdAt,asc" | "amount,desc" | "amount,asc";
             };
             header?: never;

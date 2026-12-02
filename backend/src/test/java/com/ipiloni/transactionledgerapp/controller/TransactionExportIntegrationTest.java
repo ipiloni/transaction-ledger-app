@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -64,7 +65,7 @@ class TransactionExportIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("text/csv;charset=UTF-8"))
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"ledger-transactions.csv\""))
-                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
 
         List<String> rows = lines(result);
@@ -112,7 +113,7 @@ class TransactionExportIntegrationTest extends AbstractIntegrationTest {
         record("DEBIT", "1.00", "EUR", "=HYPERLINK(\\\"http://evil.example\\\",\\\"Refund\\\")");
         record("DEBIT", "2.00", "EUR", "@SUM(A1:A9)");
 
-        assertThat(lines(export(user, "?sort=amount,asc")))
+        assertThat(lines(export(user, "?sort=amount,desc"))) // -1.00 before -2.00
                 .extracting(line -> line.split(",", 6)[5])
                 .satisfiesExactly(
                         first -> assertThat(first).startsWith("\"'=HYPERLINK(\"\"http://evil.example\"\""),
