@@ -94,7 +94,7 @@ const emptyText = computed(() =>
       </span>
     </template>
     <template #cell-counterpartyIban="{ row }">
-      <span class="font-mono text-[13px] text-muted md:whitespace-nowrap">{{ groupIban(row.counterpartyIban) }}</span>
+      <span class="font-mono text-[13px] text-muted">{{ groupIban(row.counterpartyIban) }}</span>
     </template>
     <template #cell-currency="{ row }">
       <span class="text-muted">{{ row.currency }}</span>
