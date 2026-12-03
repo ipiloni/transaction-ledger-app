@@ -11,7 +11,9 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    proxy: { '/api': process.env.API_URL ?? 'http://localhost:8080' },
+    // changeOrigin must stay false (the string shorthand sets it to true): the backend has to see the
+    // browser's own Host, or every request would look cross-origin.
+    proxy: { '/api': { target: process.env.API_URL ?? 'http://localhost:8080', changeOrigin: false } },
   },
   test: {
     environment: 'jsdom',

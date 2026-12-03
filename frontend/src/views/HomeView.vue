@@ -77,7 +77,7 @@ watch(
       <MoneyFlowCard />
     </div>
 
-    <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-labelledby="latest-title">
         <div class="mb-3 flex h-9 items-center justify-between gap-4">
           <h2 id="latest-title" class="text-base font-medium">Recent activity</h2>
