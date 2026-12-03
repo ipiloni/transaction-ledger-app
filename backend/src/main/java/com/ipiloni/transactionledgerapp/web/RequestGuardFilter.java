@@ -24,7 +24,7 @@ import java.io.IOException;
  *       flood the service with forged tokens or junk.</li>
  * </ul>
  * {@code X-Forwarded-For} is deliberately not trusted: behind a proxy, configure Tomcat's
- * RemoteIpValve (server.forward-headers-strategy) so that getRemoteAddr() is the real client.
+ * RemoteIpValve (server.request.header.forwarded.strategy) so that getRemoteAddr() is the real client.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)

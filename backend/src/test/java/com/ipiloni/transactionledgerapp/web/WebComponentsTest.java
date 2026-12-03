@@ -239,6 +239,12 @@ class WebComponentsTest {
         controller.error(unknown, unknownResponse);
         assertThat(unknownResponse.getStatus()).isEqualTo(500);
         assertThat(unknownResponse.getContentAsString()).doesNotContain("secret detail");
+
+        // Called directly rather than forwarded by the container: just an unknown path.
+        MockHttpServletResponse directResponse = new MockHttpServletResponse();
+        controller.error(request("GET", "/error", "1.1.1.1"), directResponse);
+        assertThat(directResponse.getStatus()).isEqualTo(404);
+        assertThat(body(directResponse).get("code").asString()).isEqualTo("RESOURCE_NOT_FOUND");
     }
 
     @Test

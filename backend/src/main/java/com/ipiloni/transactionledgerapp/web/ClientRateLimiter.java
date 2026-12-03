@@ -12,7 +12,6 @@ import java.time.Duration;
  * Per-client token buckets (one per IP or user key), held in a bounded cache so a flood of distinct
  * clients cannot exhaust memory.
  */
-// ponytail: in-memory and per instance; move rate limiting to the gateway or Redis when scaling out.
 @Component
 public class ClientRateLimiter {
 

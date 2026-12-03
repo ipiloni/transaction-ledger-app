@@ -621,7 +621,7 @@ describe('the account', () => {
     vi.spyOn(authApi, 'logout').mockResolvedValue()
     const { router } = await openApp('/account')
     await click('Account menu')
-    const menu = document.querySelector('[role="menu"]')!
+    const menu = document.querySelector('#account-menu')!
     expect(menu.textContent).toContain('jane@example.com')
     await click('Sign out', menu)
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))

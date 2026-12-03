@@ -21,7 +21,6 @@ A secure ledger for recording and reviewing financial transactions: a REST API a
 - [Resilience and limits](#resilience-and-limits)
 - [Load testing](#load-testing)
 - [Configuration](#configuration)
-- [Next steps](#next-steps)
 - [Third-party data](#third-party-data)
 
 ## Quick start (Docker)
@@ -355,7 +354,7 @@ The API uses **offset pagination** (`page`/`size`) with deterministic ordering:
 
 Each page therefore runs two queries: the rows, and a `COUNT` for "1–20 of 1,234". The count is an index-only scan of the owner's range (about 20 ms for 200,000 rows of one user) and is skipped when the page itself shows it is the last one. Dropping it would mean dropping the total from the table.
 
-The page size is capped at 100 and `page` at 1,000, so no request can make the database walk more than 100,000 skipped rows; past that, narrowing the dates or reversing the sort reaches the rest. The index already ends in `(created_at, id)`, so offset is the right default. A `cursor` parameter can be added later without schema changes if histories grow very large.
+The page size is capped at 100 and `page` at 1,000, so no request can make the database walk more than 100,000 skipped rows; past that, narrowing the dates or reversing the sort reaches the rest. The index already ends in `(created_at, id)`, so offset is the right default.
 
 ## Resilience and limits
 
@@ -379,7 +378,7 @@ request ─► RequestIdFilter ─► RequestGuardFilter ─► LoadSheddingFilt
 - **Configuration:** all thresholds live in `app.resilience.*` and `app.rate-limit.*` and can be overridden with environment variables (see [Configuration](#configuration)), so no code changes are needed.
 - **Timeouts:** 3 s to get a connection, 5 s server-side statement timeout, 10 s socket timeout, and a pool of 10 connections.
 - **Request limits:** 16 KB body, 8 KB headers, 4 KB JSON strings, nesting depth 10. Tomcat keeps its NIO default of 8192 open connections with a 5 s keep-alive. Capping connections lower let a flood of idle keep-alive connections lock legitimate clients out during the tests.
-- **State:** the limiters live in memory per instance, in a bounded cache of 10k clients. Behind a load balancer with several replicas, move them to the gateway or Redis.
+- **State:** the limiters live in memory per instance, in a bounded cache of 10k clients (Caffeine), so a flood of distinct IPs cannot exhaust memory.
 - **Container:**
   - The runtime image is JRE-only and runs as a non-root user with a read-only filesystem.
   - Limits: 512 MB memory and 1 CPU (`BACKEND_CPUS`). The heap is 50% of the limit, and metaspace, code cache and direct memory are capped, so the process stays at about 400–480 MB under any load. The JVM exits on OOM.
@@ -460,16 +459,6 @@ The fixes were the in-flight limit, the bulkhead, the memory caps and lowering t
 Docker Compose reads an optional `.env` (see `.env.example`; every variable has a default): `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_PORT`, `BACKEND_CPUS`, `FRONTEND_PORT` (default `3000`), `JWT_SECRET`, `JWT_TTL`, `CORS_ALLOWED_ORIGINS`, and the rate-limit and in-flight variables above. The frontend container is non-root nginx with a read-only filesystem, 64 MB of memory and half a CPU.
 
 The `test` profile (`application-test.yml`) uses a test-only secret, and its datasource is always replaced by the Testcontainers database, so tests can never reach a real one. In production, consider `springdoc.api-docs.enabled=false`.
-
-## Next steps
-
-- Keyset pagination (`cursor` parameter). A CSV export streamed from a database cursor if exports past 10,000 rows are needed.
-- Refresh tokens and a token denylist. Today, logout clears the cookie and a password change does not end other sessions: access tokens are short-lived but cannot be revoked before they expire.
-- Edge protection (CDN/WAF, gateway rate and connection limits) and distributed rate limiting (gateway or Redis) when running more than one instance.
-- Metrics for rejections and resilience state (Micrometer + Prometheus). Flood-prone rejections log at DEBUG, so metrics should be the way to watch attack volume.
-- Accounts as a separate entity if one user needs several ledgers, and, on top of that, transfers between accounts of the platform (a balance per account, the debit and the credit in one database transaction).
-- A jlink-trimmed runtime image to save roughly 100 MB.
-- TLS termination in front of nginx (the session cookie is `Secure`; browsers only accept it over plain HTTP on `localhost`).
 
 ## Third-party data
 

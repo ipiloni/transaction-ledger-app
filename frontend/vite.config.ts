@@ -11,7 +11,8 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    port: 5173,
+    // changeOrigin must stay false (the string shorthand sets it to true): the backend has to see the
+    // browser's own Host, or every request would look cross-origin.
     proxy: { '/api': { target: process.env.API_URL ?? 'http://localhost:8080', changeOrigin: false } },
   },
   test: {

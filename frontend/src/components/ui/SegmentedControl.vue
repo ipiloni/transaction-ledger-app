@@ -18,7 +18,7 @@ const name = useId()
       <label
         v-for="option in options"
         :key="option.value"
-        class="flex cursor-pointer items-center rounded-[4px] px-3.5 font-medium transition-colors duration-(--duration-fast) has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary"
+        class="flex cursor-pointer items-center rounded-[4px] px-3.5 font-medium whitespace-nowrap max-[374px]:px-2.5 max-[374px]:text-xs transition-colors duration-(--duration-fast) has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary"
         :class="model === option.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'"
       >
         <input v-model="model" type="radio" :name="name" :value="option.value" class="sr-only" />

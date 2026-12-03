@@ -106,6 +106,5 @@ class FieldValidatorTest {
     @NullAndEmptySource
     void absentCurrencyIsLeftToNotBlank(String code) {
         assertThat(currencyValidator.isValid(code, null)).isTrue();
-        assertThat(IsoCurrencyValidator.supported(code)).isEmpty();
     }
 }

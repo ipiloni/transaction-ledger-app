@@ -46,7 +46,7 @@ public final class CommonPasswords {
         return INSTANCE.contains(password);
     }
 
-    /** Number of policy-eligible entries in the shipped list (reported in the README). */
+    /** Number of policy-eligible entries in the shipped list. */
     public static int loadedCount() {
         return INSTANCE.size;
     }

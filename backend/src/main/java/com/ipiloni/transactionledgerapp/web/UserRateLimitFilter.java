@@ -24,16 +24,14 @@ public class UserRateLimitFilter extends OncePerRequestFilter {
     private final ClientRateLimiter rateLimiter;
     private final RateLimiterConfig userLimit;
 
-    public UserRateLimitFilter(ErrorResponseWriter errorWriter, ClientRateLimiter rateLimiter,
-                               AppProperties properties) {
+    public UserRateLimitFilter(ErrorResponseWriter errorWriter, ClientRateLimiter rateLimiter, AppProperties properties) {
         this.errorWriter = errorWriter;
         this.rateLimiter = rateLimiter;
         this.userLimit = ClientRateLimiter.perMinute(properties.rateLimit().userPerMinute());
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-            throws ServletException, IOException {
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token
                 && !rateLimiter.tryAcquire("user:" + token.getName(), userLimit)) {
             errorWriter.write(ErrorCode.TOO_MANY_REQUESTS, request, response, null);

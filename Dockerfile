@@ -29,7 +29,7 @@ USER app
 # Heap is half of the container limit; metaspace, code cache and direct buffers are capped so the
 # whole process fits the limit (measured under load: see the README load test section);
 # the JVM exits on OOM so the orchestrator restarts it instead of limping along.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:+ExitOnOutOfMemoryError"
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
     CMD wget -qO- http://127.0.0.1:8080/actuator/health/liveness > /dev/null || exit 1

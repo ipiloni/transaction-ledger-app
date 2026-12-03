@@ -88,6 +88,9 @@ test('records transactions that appear without a reload, then sorts, filters and
   await expect(dialog.getByText('the format or the check digits are not valid')).toBeVisible()
   await dialog.getByLabel('Name or IBAN').fill('DE89 3704 0044 0532 0130 00')
   await dialog.getByRole('button', { name: 'Continue' }).click()
+  // The amount step replaces the counterparty step only after its exit animation; clicking "Continue"
+  // before that would hit the leaving step's button.
+  await expect(dialog.getByLabel('Amount', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'Continue' }).click()
   await expect(dialog.getByText('Amount is required')).toBeVisible()
   // A third decimal is not typed, and the field says why.
@@ -183,7 +186,7 @@ test('changes the password, signs out, and guards private pages', async ({ page,
     await page.getByRole('button', { name: 'Sign out' }).filter({ visible: true }).click()
   } else {
     await page.getByRole('button', { name: 'Account menu' }).click()
-    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await page.locator('#account-menu').getByRole('button', { name: 'Sign out' }).click()
   }
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 

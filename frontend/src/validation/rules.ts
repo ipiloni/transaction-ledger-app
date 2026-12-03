@@ -40,18 +40,9 @@ export const normalizeAmount = (value: string) => {
 export const EMAIL_MAX = 254
 /** 34 characters plus the spaces people type between groups of four. */
 export const IBAN_INPUT_MAX = 42
-const AMOUNT_INPUT_MAX = 20
 
 /** Letters, digits and spaces only. */
 export const filterIbanInput = (value: string) => value.replace(/[^A-Za-z0-9 ]/g, '').slice(0, IBAN_INPUT_MAX)
-
-/** Digits and a single decimal separator (dot or comma). */
-export function filterAmountInput(value: string): string {
-  const kept = value.replace(/[^\d.,]/g, '')
-  const separator = kept.search(/[.,]/)
-  const single = separator === -1 ? kept : kept.slice(0, separator + 1) + kept.slice(separator + 1).replace(/[.,]/g, '')
-  return single.slice(0, AMOUNT_INPUT_MAX)
-}
 
 // ---- Rules -------------------------------------------------------------------------------------
 

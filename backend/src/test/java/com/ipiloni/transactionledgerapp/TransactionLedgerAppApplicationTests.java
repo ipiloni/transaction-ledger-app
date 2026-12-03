@@ -2,6 +2,9 @@ package com.ipiloni.transactionledgerapp;
 
 import com.ipiloni.transactionledgerapp.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.dataformat.yaml.YAMLMapper;
@@ -15,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -38,7 +42,8 @@ class TransactionLedgerAppApplicationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.statusCode").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/transactions'].get.responses['401']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/transactions'].post.responses['422']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['401']").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['401']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/error']").doesNotExist());
     }
 
     /**
@@ -70,6 +75,13 @@ class TransactionLedgerAppApplicationTests extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components").doesNotExist());
+    }
+
+    @ParameterizedTest
+    // OPTIONS is left out: Spring answers it on every path with an empty 200 and an Allow header.
+    @ValueSource(strings = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
+    void theInternalErrorRouteCalledDirectlyIsJustAnUnknownPath(String method) throws Exception {
+        mockMvc.perform(request(HttpMethod.valueOf(method), "/error")).andExpect(errorBody("RESOURCE_NOT_FOUND", 404));
     }
 
     @Test

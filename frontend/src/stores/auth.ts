@@ -60,7 +60,6 @@ export const useAuth = defineStore('auth', () => {
     await login(email, password)
   }
 
-
   async function logout() {
     try {
       await authApi.logout()

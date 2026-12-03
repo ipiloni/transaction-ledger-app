@@ -33,7 +33,7 @@ public class UserService {
 
     /**
      * Replaces the password after verifying the current one. Tokens issued before the change stay
-     * valid until they expire (stateless JWT; see README "Session").
+     * valid until they expire (stateless JWT).
      */
     @Transactional
     public void changePassword(UUID userId, ChangePasswordRequest request) {

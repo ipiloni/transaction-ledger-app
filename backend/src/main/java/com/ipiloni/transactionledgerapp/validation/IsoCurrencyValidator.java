@@ -3,8 +3,6 @@ package com.ipiloni.transactionledgerapp.validation;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
-import java.util.Currency;
-import java.util.Optional;
 import java.util.Set;
 
 public class IsoCurrencyValidator implements ConstraintValidator<IsoCurrency, String> {
@@ -29,16 +27,11 @@ public class IsoCurrencyValidator implements ConstraintValidator<IsoCurrency, St
         if (value == null || value.isEmpty()) {
             return true; // presence is @NotBlank's job
         }
-        return supported(value).isPresent();
+        return SUPPORTED.contains(value);
     }
 
-    /** Returns the currency only if the code is a well-formed, supported ISO 4217 code. */
     /** The allowlist itself (immutable), for clients that need to offer the same choices. */
     public static Set<String> supportedCodes() {
         return SUPPORTED;
-    }
-
-    public static Optional<Currency> supported(String code) {
-        return code != null && SUPPORTED.contains(code) ? Optional.of(Currency.getInstance(code)) : Optional.empty();
     }
 }
