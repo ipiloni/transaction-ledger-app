@@ -38,7 +38,8 @@ class TransactionLedgerAppApplicationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.statusCode").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/transactions'].get.responses['401']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/transactions'].post.responses['422']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['401']").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['401']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/error']").doesNotExist());
     }
 
     /**

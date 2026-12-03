@@ -1,6 +1,7 @@
 package com.ipiloni.transactionledgerapp.web;
 
 import com.ipiloni.transactionledgerapp.exception.ErrorCode;
+import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -13,7 +14,9 @@ import java.io.IOException;
 /**
  * Replaces Spring Boot's default /error endpoint so that failures raised outside Spring MVC
  * (e.g. by the servlet container) still produce the uniform error body instead of the default one.
+ * Internal to the servlet container's error handling, not part of the API, so it is left out of the contract.
  */
+@Hidden
 @RestController
 public class FallbackErrorController implements ErrorController {
 
