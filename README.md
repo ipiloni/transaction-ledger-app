@@ -356,6 +356,35 @@ Each page therefore runs two queries: the rows, and a `COUNT` for "1–20 of 1,2
 
 The page size is capped at 100 and `page` at 1,000, so no request can make the database walk more than 100,000 skipped rows; past that, narrowing the dates or reversing the sort reaches the rest. The index already ends in `(created_at, id)`, so offset is the right default.
 
+### Response times by history size
+
+Measured on the Docker stack (backend limited to 1 vCPU / 512 MB) for users holding 5,000, 50,000 and 500,000 transactions spread over three years. The browser only ever receives the visible page (20 rows by default), so what grows with the history is the database's work: sorting, counting the total and summing the totals. Medians of repeated runs.
+
+In the browser, from the click until the table shows the new rows:
+
+| Action | 5,000 | 50,000 | 500,000 |
+|---|---|---|---|
+| Open Home (totals and latest movements) | 0.10 s | 0.11 s | 0.10 s |
+| Open Activity | 0.11 s | 0.10 s | 0.16 s |
+| Sort by amount | 0.08 s | 0.12 s | 0.60 s |
+| Sort by date | 0.08 s | 0.08 s | 0.13 s |
+| Next page | 0.09 s | 0.07 s | 0.16 s |
+
+The API alone, in milliseconds:
+
+| Request | 5,000 | 50,000 | 500,000 |
+|---|---|---|---|
+| List, newest first | 12 | 16 | 54 |
+| List, sorted by amount | 16 | 53 | 548 |
+| List, received only | 14 | 31 | 289 |
+| Page 1,000 of 50 rows, by date | 15 | 34 | 89 |
+| Page 1,000 of 50 rows, by amount | 22 | 175 | 2,093 |
+| Totals for 30 days (Home) | 10 | 11 | 20 |
+| Totals for 12 months | 10 | 20 | 127 |
+| CSV export of everything | 37 (5,000 rows) | 45 (refused, over 10,000) | 43 (refused) |
+
+Up to 50,000 transactions, far more than a personal account gathers in years, every screen answers in about a tenth of a second. At 500,000, date order stays fast because it is served by the index, while amount order sorts the whole history on each request. If accounts of that size had to be served, an index on `(user_id, currency, signed_amount DESC, created_at DESC, id DESC)` brings that order down to milliseconds with no other change.
+
 ## Resilience and limits
 
 Requests go through cheap-to-expensive layers, so abuse is rejected as early and as cheaply as possible:
