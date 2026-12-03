@@ -30,7 +30,11 @@ public class FallbackErrorController implements ErrorController {
     public void error(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Object status = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
         Throwable cause = (Throwable) request.getAttribute(RequestDispatcher.ERROR_EXCEPTION);
-        ErrorCode code = fromStatus(status instanceof Integer value ? value : 500);
+        // Without these attributes the container did not forward an error here: someone called /error
+        // directly. It answers like any unknown path (404, DEBUG log), not with a fake 500 logged as ERROR.
+        ErrorCode code = status == null && cause == null
+                ? ErrorCode.RESOURCE_NOT_FOUND
+                : fromStatus(status instanceof Integer value ? value : 500);
         if (response.isCommitted()) {
             return;
         }
