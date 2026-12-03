@@ -231,6 +231,28 @@ test('no screen scrolls sideways, and phones get the bottom bar', async ({ page 
   else await expect(bottomBar).toBeHidden()
 })
 
+test('no table cuts off a column, from tablet to desktop widths', async ({ page }) => {
+  test.skip(isPhone(page), 'the widths are set by the test; one project is enough')
+  await signIn(page, DEMO.email, DEMO.password)
+  await expect(page.getByRole('heading', { name: 'Hi, Alex' })).toBeVisible()
+  for (const width of [768, 820, 900, 1024, 1100, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const path of ['/', '/activity', '/activity?sort=amount,desc', '/recipients']) {
+      await page.goto(path)
+      await expect(page.locator('main tbody tr').first()).toBeVisible()
+      // Playwright hides scrollbars; 17px of padding takes the room a desktop browser's scrollbar takes.
+      const cut = await page.evaluate(() => {
+        document.documentElement.style.paddingRight = '17px'
+        const table = document.querySelector('main table')!.parentElement!.getBoundingClientRect()
+        return [...document.querySelectorAll('main table :is(th, td) *')]
+          .filter((cell) => cell.getBoundingClientRect().right > table.right + 0.5)
+          .map((cell) => cell.textContent!.trim())
+      })
+      expect(cut, `${path} at ${width}px`).toEqual([])
+    }
+  }
+})
+
 test('exports what the filters select as a CSV that spreadsheets read safely', async ({ page }) => {
   await register(page, uniqueEmail('export'))
   await expect(page.getByRole('heading', { name: 'Hi, Ana' })).toBeVisible()

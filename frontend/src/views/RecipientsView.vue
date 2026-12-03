@@ -106,7 +106,7 @@ onMounted(() => void recipients.load())
           </span>
         </template>
         <template #cell-iban="{ row }">
-          <span class="font-mono text-[13px] text-muted lg:whitespace-nowrap">{{ groupIban(row.iban) }}</span>
+          <span class="font-mono text-[13px] text-muted">{{ groupIban(row.iban) }}</span>
         </template>
         <template #cell-createdAt="{ row }">
           <span class="num whitespace-nowrap text-muted">{{ formatDate(row.createdAt) }}</span>
